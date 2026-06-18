@@ -53,6 +53,9 @@ Homepage = "https://github.com/qiskit-community/qiskit-addon-hgle"
 Documentation = "https://qiskit-community.github.io/qiskit-addon-hgle/"
 Repository = "https://github.com/qiskit-community/qiskit-addon-hgle"
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.build.targets.wheel]
 packages = ["qiskit_addon_hgle"]
 
