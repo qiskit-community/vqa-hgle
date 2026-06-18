@@ -155,6 +155,49 @@ which is extremely slow for larger systems:
 **Recommendation**: For systems with >6 qubits, use `AerSampler` with decomposed circuits.
 The library is sampler-agnostic, so this choice is in user code, not the library.
 
+## Advanced Transpilation (Optional)
+
+For running on real hardware, install the optional `qopt-best-practices` package for optimized QAOA circuit transpilation:
+
+```bash
+pip install qiskit-addon-hgle[qopt]
+# or
+pip install qopt-best-practices
+```
+
+Then use the transpilation utilities:
+
+```python
+from qiskit_addon_hgle import (
+    create_qaoa_ansatz,
+    create_pass_manager,
+    TranspilationConfig,
+    HAS_QOPT_BEST_PRACTICES,
+)
+
+# Check if advanced optimization is available
+print(f"qopt_best_practices available: {HAS_QOPT_BEST_PRACTICES}")
+
+# Create optimized QAOA ansatz (uses annotated version if available)
+ansatz = create_qaoa_ansatz(cost_op, reps=2, optimize=True)
+
+# Create hardware-aware pass manager with SWAP optimization
+config = TranspilationConfig(
+    optimization_level=3,
+    use_qopt_best_practices=True,
+    swap_strategy="line",  # or "ring"
+)
+pm = create_pass_manager(backend, num_qubits=10, config=config)
+transpiled = pm.run(ansatz)
+```
+
+Features when `qopt-best-practices` is installed:
+- **Annotated QAOA ansatz**: Optimized circuit structure for hardware
+- **Commuting 2Q gate routing**: Efficient SWAP strategies for ZZ gates
+- **Cost layer synthesis**: Hardware-native gate decomposition
+
+The module gracefully degrades to standard Qiskit transpilation when the optional package is not installed.
+
 ## Custom Compression Strategies
 
 ```python

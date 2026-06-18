@@ -32,6 +32,7 @@ dependencies = [
 [project.optional-dependencies]
 runtime = ["qiskit-ibm-runtime>=0.20.0"]
 aer = ["qiskit-aer>=0.14.0"]
+qopt = ["qopt-best-practices"]
 dev = ["qiskit-addon-hgle[test,lint]"]
 test = [
     "pytest>=8.0",
