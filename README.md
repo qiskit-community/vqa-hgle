@@ -226,10 +226,13 @@ If you use this package, please cite:
 
 ```bibtex
 @article{hgle2024,
-  title={Hamiltonian-Guided Leverage Embedding for QAOA},
-  author={...},
-  journal={...},
-  year={2024}
+title={Hamiltonian-Guided Leverage Embedding: Robust Subspace Compression for Efficient QAOA Parameter Estimation}, 
+author={Sumanta Mukherjee and Kalyan Dasgupta and Surya Shravan Kumar Sajja and Kameshwaran Sampath and Abhishek Singh and Dhriti Verma and Dzung Phan and Jayant Kalagnanam},
+year={2026},
+eprint={2606.07814},
+archivePrefix={arXiv},
+primaryClass={quant-ph},
+url={https://arxiv.org/abs/2606.07814}
 }
 ```
 
