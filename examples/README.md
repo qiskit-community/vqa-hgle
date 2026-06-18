@@ -10,6 +10,12 @@ uv run python examples/maxcut_example.py
 
 # Run VQE ansatz examples
 uv run python examples/vqe_ansatz_examples.py
+
+# Run Maximum Independent Set (MIS) example
+uv run python examples/mis_example.py
+
+# Run LABS (Low Autocorrelation Binary Sequences) example
+uv run python examples/labs_example.py
 ```
 
 ## Available Examples
@@ -68,6 +74,71 @@ example_convergence_comparison()
 ```python
 # Compare HGLE results with exact diagonalization
 comparison_with_exact()
+```
+
+### `mis_example.py`
+
+Demonstrates solving Maximum Independent Set (MIS) problems with HGLE.
+
+**Features:**
+- Multiple graph types: triangle (K3), star, cycle, random Erdos-Renyi
+- Using MISSystem class for structured problem setup
+- Convergence tracking and diagnostics
+- Approximation ratio calculation
+
+**Key Functions:**
+```python
+# MIS on different graph topologies
+example_triangle_graph()    # Simple complete graph
+example_star_graph()        # Hub-and-spoke topology
+example_cycle_graph()       # Ring topology
+example_random_graph()      # Erdos-Renyi random graph
+
+# Using MISSystem class
+example_mis_system()
+
+# Track optimization convergence
+example_convergence_tracking()
+```
+
+### `labs_example.py`
+
+Demonstrates solving LABS (Low Autocorrelation Binary Sequences) with HGLE.
+
+**LABS Problem:**
+- Seeks binary sequences with minimal autocorrelation
+- E(s) = Σ_{k=1}^{n-1} C_k² where C_k = Σ_i s_i · s_{i+k}
+- Merit factor F = n² / (2E) measures solution quality
+- Requires 4-body ZZZZ interactions (higher-order Hamiltonian)
+
+**Features:**
+- Auto-detection of higher-order Hamiltonians by HGLESampler
+- LABSSystem class for structured problem access
+- Multi-start optimization for better solutions
+- Convergence analysis and scaling demonstration
+
+**Key Functions:**
+```python
+# Basic LABS optimization
+example_basic_labs()
+
+# Adaptive regime selection
+example_adaptive_labs()
+
+# Using LABSSystem class
+example_labs_system()
+
+# Convergence analysis
+example_convergence_analysis()
+
+# Multi-start for better solutions
+example_multi_start_optimization()
+
+# High-level HGLE class
+example_hgle_class()
+
+# Scaling with problem size
+example_scaling()
 ```
 
 ## HGLE Components Used
@@ -146,6 +217,6 @@ print(f"Mean HES: {np.mean(hgle.hes_history):.3f}")
 
 ## Notes
 
-- **Hamiltonian requirement**: HGLE currently supports Ising Hamiltonians (Z and ZZ terms only)
-- **StatevectorSampler**: Exact but slow for large QAOA circuits; use AerSampler for >6 qubits
+- **Hamiltonian support**: HGLE supports both standard Ising Hamiltonians (Z, ZZ) and higher-order Hamiltonians (up to ZZZZ for LABS). HGLESampler auto-detects the Hamiltonian type.
+- **StatevectorSampler**: Exact but slow for large circuits; use AerSampler for >6 qubits
 - **Seed consistency**: Examples use fixed random seeds for reproducibility
