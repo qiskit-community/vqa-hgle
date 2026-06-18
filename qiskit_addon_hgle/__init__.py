@@ -66,6 +66,16 @@ from .strategies import (
     LeverageCompression,
 )
 from .systems import LABSSystem, MaxCutSystem, MISSystem, SystemDefinition
+from .transpilation import (
+    HAS_ANNOTATED_ANSATZ,
+    HAS_QOPT_BEST_PRACTICES,
+    HAS_TRANSPILATION_PASSES,
+    TranspilationConfig,
+    create_pass_manager,
+    create_qaoa_ansatz,
+    get_optimization_status,
+    transpile_qaoa_circuit,
+)
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 
 __all__ = [
@@ -119,6 +129,15 @@ __all__ = [
     "MaxCutSystem",
     "MISSystem",
     "LABSSystem",
+    # Transpilation Utilities
+    "HAS_QOPT_BEST_PRACTICES",
+    "HAS_ANNOTATED_ANSATZ",
+    "HAS_TRANSPILATION_PASSES",
+    "TranspilationConfig",
+    "create_qaoa_ansatz",
+    "create_pass_manager",
+    "transpile_qaoa_circuit",
+    "get_optimization_status",
 ]
 
 __version__ = "0.1.0"
