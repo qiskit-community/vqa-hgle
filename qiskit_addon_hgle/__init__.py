@@ -65,7 +65,7 @@ from .strategies import (
     CompressionStrategy,
     LeverageCompression,
 )
-from .systems import LABSSystem, MaxCutSystem, MISSystem, SystemDefinition
+from .systems import LABSSystem, MarketSplitSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .transpilation import (
     HAS_ANNOTATED_ANSATZ,
     HAS_QOPT_BEST_PRACTICES,
@@ -129,6 +129,7 @@ __all__ = [
     "MaxCutSystem",
     "MISSystem",
     "LABSSystem",
+    "MarketSplitSystem",
     # Transpilation Utilities
     "HAS_QOPT_BEST_PRACTICES",
     "HAS_ANNOTATED_ANSATZ",

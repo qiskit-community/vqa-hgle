@@ -16,6 +16,9 @@ uv run python examples/mis_example.py
 
 # Run LABS (Low Autocorrelation Binary Sequences) example
 uv run python examples/labs_example.py
+
+# Run Market Split (Number Partitioning) example
+uv run python examples/market_split_example.py
 ```
 
 ## Available Examples
@@ -139,6 +142,50 @@ example_hgle_class()
 
 # Scaling with problem size
 example_scaling()
+```
+
+### `market_split_example.py`
+
+Demonstrates solving Market Split (Number Partitioning) with HGLE.
+
+**Market Split Problem:**
+- Divide items with values into two subsets minimizing imbalance
+- minimize |Σ_{i∈S} v_i - Σ_{i∈S̄} v_i|
+- Maps to 2-local Ising Hamiltonian: H = (Σ v_i Z_i)²
+
+**Applications:**
+- Fair division of resources between teams
+- Load balancing between servers
+- Task scheduling between workers
+
+**Features:**
+- MarketSplitSystem class for structured problem access
+- Multi-start optimization for better solutions
+- Real-world scenario: task distribution between teams
+- Convergence analysis and diagnostics
+
+**Key Functions:**
+```python
+# Basic Market Split optimization
+example_basic_market_split()
+
+# Adaptive regime selection
+example_adaptive_market_split()
+
+# Using MarketSplitSystem class
+example_market_split_system()
+
+# Multi-start for better solutions
+example_multi_start_optimization()
+
+# High-level HGLE class
+example_hgle_class()
+
+# Convergence tracking
+example_convergence_tracking()
+
+# Real-world: task distribution
+example_real_world_scenario()
 ```
 
 ## HGLE Components Used
