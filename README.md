@@ -1,0 +1,196 @@
+# qiskit-addon-hgle
+
+**Hamiltonian-Guided Leverage Embedding (HGLE)** for QAOA parameter optimization.
+
+HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface.
+
+## Installation
+
+```bash
+pip install qiskit-addon-hgle
+```
+
+Or for development:
+
+```bash
+git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
+cd qiskit-addon-hgle
+pip install -e ".[dev]"
+```
+
+## Quick Start
+
+### Using the High-Level Interface (Layer 4)
+
+```python
+from qiskit.circuit.library import QAOAAnsatz
+from qiskit.primitives import StatevectorSampler
+from qiskit_addon_hgle import HGLE
+from qiskit_addon_hgle.utils import maxcut_operator
+
+# Define a MaxCut problem
+edges = [(0, 1), (1, 2), (2, 3), (0, 3)]
+cost_op = maxcut_operator(edges)
+
+# Create QAOA ansatz
+ansatz = QAOAAnsatz(cost_op, reps=2)
+
+# Run HGLE optimization (adaptive mode auto-configures based on HES)
+hgle = HGLE(StatevectorSampler(), ansatz, optimizer="adaptive")
+result = hgle.compute_minimum_eigenvalue(cost_op)
+
+print(f"Energy: {result.eigenvalue:.4f}")
+print(f"Selected regime: {result.selected_regime}")
+```
+
+### Using HGLESampler with Any Optimizer (Layer 2)
+
+```python
+from scipy.optimize import minimize
+from qiskit_addon_hgle import HGLESampler, HGLEConfig
+
+# Create HGLE sampler
+hgle = HGLESampler(
+    StatevectorSampler(),
+    ansatz,
+    cost_op,
+    config=HGLEConfig(n_samples=1024, rank=5),
+)
+
+# Use with scipy or any optimizer
+x0 = np.random.uniform(-np.pi, np.pi, ansatz.num_parameters)
+result = minimize(hgle, x0, method="COBYLA")
+
+print(f"Optimal energy: {result.fun:.4f}")
+print(f"κ_r history: {hgle.kappa_history}")
+```
+
+### Using Pure Functions (Layer 1)
+
+```python
+from qiskit_addon_hgle import (
+    build_ising_features,
+    compress_feature_matrix,
+    compute_hes,
+)
+
+# Build feature matrix from measurement counts
+counts = {"000": 100, "001": 80, "110": 150, "111": 170}
+edges = [(0, 1), (1, 2)]
+coefficients = np.array([0, 0, 0, 0.5, 0.5])
+
+A, E = build_ising_features(counts, edges, coefficients)
+
+# Compress and estimate energy
+result = compress_feature_matrix(A, E, coefficients, rank=3)
+print(f"Energy: {result.energy:.4f}, κ_r: {result.kappa_r:.4f}")
+
+# Compute HES diagnostics
+counts_array = np.array(list(counts.values()))
+diag = compute_hes(A, E, counts_array, coefficients)
+print(f"HES: {diag.hes:.2f}, regime: {diag.regime}")
+```
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         qiskit-addon-hgle                               │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Layer 4: HGLE (MinimumEigensolver-like interface)                      │
+│      Complete solution with built-in optimizers                         │
+│                              ↑ uses                                     │
+│  Layer 3: AdaptiveHGLE (self-tuning)                                    │
+│      Auto-configures based on HES diagnostics                           │
+│                              ↑ uses                                     │
+│  Layer 2: HGLESampler (stateful wrapper)                                │
+│      Callable objective function for any optimizer                      │
+│                              ↑ uses                                     │
+│  Layer 1: Pure Functions                                                │
+│      compress_feature_matrix, build_ising_features, compute_hes, etc.   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+## HES Diagnostics
+
+HGLE Effectiveness Score (HES) predicts how well HGLE will perform:
+
+| HES Range | Regime | Action |
+|-----------|--------|--------|
+| ≥ 0.5 | Standard | Default configuration works well |
+| [0.35, 0.5) | Tuned | Apply component-specific fixes |
+| [0.25, 0.35) | Aggressive | Increase samples, adjust rank |
+| < 0.25 | Alternative | Consider neural surrogate or direct gradient |
+
+## Backend Compatibility
+
+Works with any `BaseSamplerV2` implementation:
+
+```python
+# StatevectorSampler (exact, but slow for >6 qubits with QAOAAnsatz)
+from qiskit.primitives import StatevectorSampler
+hgle = HGLESampler(StatevectorSampler(), ansatz, cost_op)
+
+# AerSampler (recommended for >6 qubits - much faster)
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+# Note: QAOAAnsatz must be decomposed for Aer
+decomposed = ansatz.decompose().decompose().decompose()
+hgle = HGLESampler(AerSampler(), decomposed, cost_op)
+
+# IBM Runtime (real hardware)
+from qiskit_ibm_runtime import SamplerV2
+hgle = HGLESampler(SamplerV2(backend), transpiled_ansatz, cost_op)
+```
+
+### Performance Note
+
+**StatevectorSampler** uses scipy's matrix exponential for QAOA evolution operators,
+which is extremely slow for larger systems:
+
+| Qubits | StatevectorSampler | AerSampler |
+|--------|-------------------|------------|
+| 6 | ~0.1s | ~0.005s |
+| 12 | **~480s (8 min)** | ~0.006s |
+
+**Recommendation**: For systems with >6 qubits, use `AerSampler` with decomposed circuits.
+The library is sampler-agnostic, so this choice is in user code, not the library.
+
+## Custom Compression Strategies
+
+```python
+from qiskit_addon_hgle import HGLESampler, CompressionResult
+from qiskit_addon_hgle.strategies import AdaptiveRankCompression
+
+# Use VC-adaptive rank selection
+strategy = AdaptiveRankCompression(kappa_threshold=0.2)
+hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
+
+# Or implement your own
+class MyStrategy:
+    def compress(self, A, energies, coefficients, *, rank=None, rank_fraction=0.5):
+        # Custom logic
+        return CompressionResult(...)
+```
+
+## Documentation
+
+- [API Reference](https://qiskit-community.github.io/qiskit-addon-hgle/)
+- [Tutorials](docs/tutorials/)
+- [Design Document](qiskit_addon_hgle_design.md)
+
+## Citation
+
+If you use this package, please cite:
+
+```bibtex
+@article{hgle2024,
+  title={Hamiltonian-Guided Leverage Embedding for QAOA},
+  author={...},
+  journal={...},
+  year={2024}
+}
+```
+
+## License
+
+Apache 2.0

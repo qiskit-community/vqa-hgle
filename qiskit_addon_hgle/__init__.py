@@ -1,0 +1,108 @@
+"""HGLE: Hamiltonian-Guided Leverage Embedding for QAOA.
+
+This package provides tools for QAOA parameter optimization using
+Hamiltonian-Guided Leverage Embedding (HGLE), a compression technique
+that uses leverage-score sampling to enable efficient energy landscape
+approximation.
+
+Architecture:
+    Layer 1 (Pure Functions): Core compression primitives
+    Layer 2 (HGLESampler): Stateful compression wrapper
+    Layer 3 (AdaptiveHGLE): Self-tuning based on HES diagnostics
+    Layer 4 (HGLE): MinimumEigensolver-like interface
+
+Example:
+    >>> from qiskit.circuit.library import QAOAAnsatz
+    >>> from qiskit.primitives import StatevectorSampler
+    >>> from qiskit_addon_hgle import HGLE
+    >>>
+    >>> # Create ansatz and cost operator
+    >>> ansatz = QAOAAnsatz(cost_op, reps=2)
+    >>>
+    >>> # Use HGLE with adaptive configuration
+    >>> hgle = HGLE(StatevectorSampler(), ansatz)
+    >>> result = hgle.compute_minimum_eigenvalue(cost_op)
+    >>>
+    >>> print(f"Energy: {result.eigenvalue:.4f}")
+"""
+
+from .adaptive import AdaptiveConfig, AdaptiveHGLE
+from .compression import (
+    CompressionResult,
+    compress_feature_matrix,
+    compute_effective_rank,
+    compute_kappa_r,
+    compute_leverage_scores,
+    hgle_energy_estimate,
+)
+from .diagnostics import (
+    HESDiagnostics,
+    compute_eds,
+    compute_hes,
+    compute_scs,
+    compute_sss,
+    compute_wcs,
+)
+from .features import (
+    build_ising_features,
+    build_ising_features_with_counts,
+    compute_ising_energy,
+    extract_ising_structure,
+)
+from .hgle import HGLE, HGLEResult
+from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
+from .strategies import (
+    AdaptiveRankCompression,
+    CachedCompression,
+    CompressionStrategy,
+    LeverageCompression,
+)
+from .systems import MaxCutSystem, MISSystem, SystemDefinition
+from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
+
+__all__ = [
+    # Layer 1: Pure Functions - Compression
+    "compress_feature_matrix",
+    "compute_leverage_scores",
+    "compute_effective_rank",
+    "compute_kappa_r",
+    "hgle_energy_estimate",
+    "CompressionResult",
+    # Layer 1: Pure Functions - Features
+    "build_ising_features",
+    "build_ising_features_with_counts",
+    "extract_ising_structure",
+    "compute_ising_energy",
+    # Layer 1: Pure Functions - Diagnostics
+    "compute_eds",
+    "compute_scs",
+    "compute_wcs",
+    "compute_sss",
+    "compute_hes",
+    "HESDiagnostics",
+    # Layer 2: HGLE Sampler
+    "HGLESampler",
+    "HGLEConfig",
+    "HGLEEvaluation",
+    # Layer 3: Adaptive HGLE
+    "AdaptiveHGLE",
+    "AdaptiveConfig",
+    # Layer 4: Algorithm Interface
+    "HGLE",
+    "HGLEResult",
+    # Trust-Region Optimizer
+    "HGLETrustRegion",
+    "TrustRegionConfig",
+    "TrustRegionResult",
+    # Compression Strategies
+    "CompressionStrategy",
+    "LeverageCompression",
+    "AdaptiveRankCompression",
+    "CachedCompression",
+    # Problem-Specific Systems
+    "SystemDefinition",
+    "MaxCutSystem",
+    "MISSystem",
+]
+
+__version__ = "0.1.0"
