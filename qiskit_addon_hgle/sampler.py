@@ -11,6 +11,11 @@ from qiskit.quantum_info import SparsePauliOp
 from .compression import CompressionResult
 from .diagnostics import HESDiagnostics, compute_hes
 from .features import build_ising_features, extract_ising_structure
+from .features_higher_order import (
+    build_higher_order_features,
+    extract_higher_order_structure,
+    get_hamiltonian_locality,
+)
 from .strategies.base import CompressionStrategy
 from .strategies.leverage import LeverageCompression
 
@@ -95,6 +100,10 @@ class HGLESampler:
     Layer 2 in the architecture: provides stateful compression on top of
     the pure functions in Layer 1.
 
+    Supports both standard Ising Hamiltonians (Z, ZZ terms) and higher-order
+    Hamiltonians (up to 4-body ZZZZ terms like LABS). The appropriate feature
+    builder is auto-selected based on Hamiltonian locality.
+
     Args:
         sampler: Qiskit Sampler primitive.
         ansatz: Parameterized quantum circuit (e.g., QAOAAnsatz).
@@ -112,6 +121,11 @@ class HGLESampler:
         >>> # Use as objective function with any optimizer
         >>> from scipy.optimize import minimize
         >>> result = minimize(hgle, x0, method="COBYLA")
+        >>>
+        >>> # Also works with higher-order Hamiltonians (e.g., LABS)
+        >>> from qiskit_addon_hgle.utils import labs_hamiltonian
+        >>> H_labs = labs_hamiltonian(n=7)
+        >>> hgle_labs = HGLESampler(sampler, ansatz, H_labs)
     """
 
     def __init__(
@@ -128,7 +142,26 @@ class HGLESampler:
         self._config = config or HGLEConfig()
         self._strategy = strategy or LeverageCompression()
 
-        self._edges, self._coefficients = extract_ising_structure(cost_operator)
+        # Auto-detect Hamiltonian locality and use appropriate extraction
+        self._locality = get_hamiltonian_locality(cost_operator)
+
+        if self._locality <= 2:
+            # Standard Ising Hamiltonian - use existing optimized path
+            self._edges, self._coefficients = extract_ising_structure(cost_operator)
+            self._interactions = None  # Not needed for Ising
+            self._is_higher_order = False
+        else:
+            # Higher-order Hamiltonian (e.g., LABS with 4-body terms)
+            self._interactions, self._coefficients, _ = extract_higher_order_structure(
+                cost_operator, max_locality=4
+            )
+            # Build edges list for compatibility (2-body interactions only)
+            self._edges = [
+                (inter[0], inter[1])
+                for inter in self._interactions
+                if len(inter) == 2
+            ]
+            self._is_higher_order = True
 
         self._circuit = ansatz.copy()
         if not self._circuit.cregs:
@@ -167,7 +200,16 @@ class HGLESampler:
         result = job.result()[0]
         counts = _extract_counts(result)
 
-        A, energies = build_ising_features(counts, self._edges, self._coefficients)
+        # Use appropriate feature builder based on Hamiltonian locality
+        if self._is_higher_order:
+            A, energies = build_higher_order_features(
+                counts, self._interactions, self._coefficients
+            )
+        else:
+            A, energies = build_ising_features(
+                counts, self._edges, self._coefficients
+            )
+
         counts_array = np.array(list(counts.values()))
 
         compression = self._strategy.compress(
@@ -247,10 +289,28 @@ class HGLESampler:
 
     @property
     def edges(self) -> list[tuple[int, int]]:
-        """Ising graph edges."""
+        """Ising graph edges (2-body interactions only)."""
         return self._edges
 
     @property
     def coefficients(self) -> NDArray[np.float64]:
         """Hamiltonian coefficient vector."""
         return self._coefficients
+
+    @property
+    def interactions(self) -> list[tuple[int, ...]] | None:
+        """All interaction tuples (for higher-order Hamiltonians).
+
+        Returns None for standard Ising Hamiltonians (use `edges` instead).
+        """
+        return self._interactions
+
+    @property
+    def locality(self) -> int:
+        """Maximum locality of the Hamiltonian (2 for Ising, up to 4 for LABS)."""
+        return self._locality
+
+    @property
+    def is_higher_order(self) -> bool:
+        """Whether the Hamiltonian has higher-order (>2-body) terms."""
+        return self._is_higher_order

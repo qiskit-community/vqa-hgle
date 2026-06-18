@@ -317,30 +317,58 @@ class TestLABSWithHGLE:
         ansatz = EfficientSU2(n, reps=1)
         sampler = StatevectorSampler()
 
-        # This should work with the higher-order Hamiltonian
-        # Note: Current HGLESampler may need extension to handle 4-body
-        # For now, we test that at least it doesn't crash on creation
-        try:
-            hgle = HGLESampler(
-                sampler,
-                ansatz,
-                H,
-                config=HGLEConfig(n_samples=256, rank=4),
-            )
+        hgle = HGLESampler(
+            sampler,
+            ansatz,
+            H,
+            config=HGLEConfig(n_samples=256, rank=4),
+        )
 
-            # Try a single evaluation
-            np.random.seed(42)
-            x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
-            energy = hgle(x0)
+        # Verify higher-order detection
+        assert hgle.is_higher_order, "LABS should be detected as higher-order"
+        assert hgle.locality == 4, "LABS should have locality 4"
+        assert hgle.interactions is not None, "Higher-order should have interactions"
 
-            # Should return a finite energy
-            assert np.isfinite(energy)
+        # Try a single evaluation
+        np.random.seed(42)
+        x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
+        energy = hgle(x0)
 
-        except ValueError as e:
-            # If HGLESampler doesn't support 4-body yet, that's expected
-            if "higher-order" in str(e).lower() or "4-body" in str(e).lower():
-                pytest.skip("HGLESampler doesn't support 4-body terms yet")
-            raise
+        # Should return a finite energy
+        assert np.isfinite(energy), f"Energy should be finite, got {energy}"
+
+        # Verify history is tracked
+        assert len(hgle.energy_history) == 1
+        assert len(hgle.kappa_history) == 1
+
+    def test_hgle_sampler_ising_still_works(self):
+        """Test that standard Ising Hamiltonians still work correctly."""
+        from qiskit_addon_hgle.utils import maxcut_operator
+
+        edges = [(0, 1), (1, 2), (2, 0)]
+        n = 3
+        H = maxcut_operator(edges, n_qubits=n)
+
+        ansatz = EfficientSU2(n, reps=1)
+        sampler = StatevectorSampler()
+
+        hgle = HGLESampler(
+            sampler,
+            ansatz,
+            H,
+            config=HGLEConfig(n_samples=256, rank=4),
+        )
+
+        # Verify Ising detection
+        assert not hgle.is_higher_order, "MaxCut should not be higher-order"
+        assert hgle.locality == 2, "MaxCut should have locality 2"
+        assert hgle.interactions is None, "Ising should not have interactions attr"
+
+        np.random.seed(42)
+        x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
+        energy = hgle(x0)
+
+        assert np.isfinite(energy)
 
     def test_labs_optimization_small(self):
         """Test optimizing a small LABS instance."""
@@ -353,27 +381,60 @@ class TestLABSWithHGLE:
         ansatz = EfficientSU2(n, reps=2)
         sampler = StatevectorSampler()
 
-        try:
-            hgle = HGLESampler(
-                sampler,
-                ansatz,
-                H,
-                config=HGLEConfig(n_samples=512, rank=8),
-            )
+        hgle = HGLESampler(
+            sampler,
+            ansatz,
+            H,
+            config=HGLEConfig(n_samples=512, rank=8),
+        )
 
-            np.random.seed(42)
-            x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
+        np.random.seed(42)
+        x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-            result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
+        result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
 
-            # Should improve from random initialization
-            initial_energy = hgle.energy_history[0] if hgle.energy_history else float("inf")
-            assert result.fun < initial_energy, "Optimization should improve energy"
+        # Should improve from random initialization
+        initial_energy = hgle.energy_history[0]
+        final_energy = result.fun
 
-        except ValueError as e:
-            if "higher-order" in str(e).lower():
-                pytest.skip("HGLESampler doesn't support 4-body terms yet")
-            raise
+        print(f"\n=== LABS Optimization (n={n}) ===")
+        print(f"Optimal energy: {best_energy}")
+        print(f"Initial energy: {initial_energy:.2f}")
+        print(f"Final energy: {final_energy:.2f}")
+        print(f"Improvement: {initial_energy - final_energy:.2f}")
+
+        assert final_energy < initial_energy, "Optimization should improve energy"
+
+    def test_labs_diagnostics_tracked(self):
+        """Test that diagnostics are properly tracked for LABS."""
+        n = 5
+        H = labs_hamiltonian(n)
+        ansatz = EfficientSU2(n, reps=1)
+        sampler = StatevectorSampler()
+
+        hgle = HGLESampler(
+            sampler,
+            ansatz,
+            H,
+            config=HGLEConfig(n_samples=256, rank=6, track_diagnostics=True),
+        )
+
+        np.random.seed(42)
+        x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
+
+        # Run a few evaluations
+        for _ in range(3):
+            hgle(x0)
+
+        # Verify diagnostics
+        assert len(hgle.hes_history) == 3, "Should have HES for each evaluation"
+        assert len(hgle.kappa_history) == 3, "Should have kappa for each evaluation"
+
+        for hes in hgle.hes_history:
+            assert 0 <= hes <= 1, f"HES should be in [0,1], got {hes}"
+
+        for kappa in hgle.kappa_history:
+            assert 0 <= kappa <= 1, f"Kappa should be in [0,1], got {kappa}"
 
 
 class TestHigherOrderErrors:
