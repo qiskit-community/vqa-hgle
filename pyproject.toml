@@ -85,3 +85,11 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
+
+[tool.uv.sources]
+qopt-best-practices = { git = "https://github.com/qiskit-community/qopt-best-practices.git" }
+
+[dependency-groups]
+dev = [
+    "qopt-best-practices",
+]

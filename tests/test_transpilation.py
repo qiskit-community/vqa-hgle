@@ -246,9 +246,10 @@ class TestIntegrationWithHGLE:
         from qiskit.primitives import StatevectorSampler
 
         cost_op = maxcut_operator([(0, 1), (1, 2)], n_qubits=3)
-        ansatz = create_qaoa_ansatz(cost_op, reps=1, measure=True)
+        # Use optimize=False to avoid control flow ops that StatevectorSampler can't handle
+        ansatz = create_qaoa_ansatz(cost_op, reps=1, measure=True, optimize=False)
 
-        # Transpile
+        # Transpile without qopt_best_practices to avoid control flow ops
         config = TranspilationConfig(use_qopt_best_practices=False)
         transpiled = transpile_qaoa_circuit(ansatz, config=config)
 
@@ -299,6 +300,125 @@ class TestWithQoptBestPractices:
 
         # Should have pre_init passes added
         assert pm.pre_init is not None
+
+    def test_optimized_ansatz_creates_valid_circuit(self):
+        """Test that optimized ansatz creates a valid parameterized circuit."""
+        cost_op = maxcut_operator([(0, 1), (1, 2), (2, 0)], n_qubits=3)
+        ansatz = create_qaoa_ansatz(cost_op, reps=2, optimize=True, measure=False)
+
+        assert isinstance(ansatz, QuantumCircuit)
+        assert ansatz.num_qubits == 3
+        assert ansatz.num_parameters == 4  # 2 gamma + 2 beta
+
+    def test_optimized_ansatz_can_assign_parameters(self):
+        """Test that optimized ansatz can have parameters assigned."""
+        cost_op = maxcut_operator([(0, 1), (1, 2)], n_qubits=3)
+        ansatz = create_qaoa_ansatz(cost_op, reps=1, optimize=True, measure=False)
+
+        # Assign parameters
+        params = [0.5, 0.3]  # gamma, beta
+        bound = ansatz.assign_parameters(params)
+
+        # Should have no unbound parameters
+        assert bound.num_parameters == 0
+
+    def test_pass_manager_ring_strategy(self):
+        """Test pass manager with ring SWAP strategy."""
+        config = TranspilationConfig(
+            use_qopt_best_practices=True,
+            swap_strategy="ring",
+        )
+        pm = create_pass_manager(num_qubits=6, config=config)
+
+        assert pm.pre_init is not None
+
+    def test_pass_manager_custom_basis_gates(self):
+        """Test pass manager with custom basis gates."""
+        config = TranspilationConfig(
+            use_qopt_best_practices=True,
+            basis_gates=["h", "cx", "rz", "x"],
+        )
+        pm = create_pass_manager(num_qubits=5, config=config)
+
+        assert pm is not None
+
+    def test_transpile_larger_circuit(self):
+        """Test transpilation of a larger QAOA circuit."""
+        # Create a 6-qubit graph
+        edges = [(i, (i + 1) % 6) for i in range(6)]  # Ring graph
+        cost_op = maxcut_operator(edges, n_qubits=6)
+
+        ansatz = create_qaoa_ansatz(cost_op, reps=2, optimize=True, measure=False)
+
+        config = TranspilationConfig(
+            use_qopt_best_practices=True,
+            swap_strategy="line",
+        )
+        transpiled = transpile_qaoa_circuit(ansatz, config=config)
+
+        assert isinstance(transpiled, QuantumCircuit)
+        # Transpiled circuit may have more qubits due to ancillas
+        assert transpiled.num_qubits >= 6
+
+    def test_optimization_with_aer_backend(self):
+        """Test that optimized circuit works with AerSimulator.
+
+        Note: AerSimulator doesn't support control flow constructs ('box'),
+        so we use the standard ansatz and disable qopt passes for the
+        pass manager. The qopt passes are designed for IBM hardware.
+        """
+        try:
+            from qiskit_aer import AerSimulator
+            from qiskit_aer.primitives import SamplerV2 as AerSampler
+        except ImportError:
+            pytest.skip("qiskit-aer not available")
+
+        cost_op = maxcut_operator([(0, 1), (1, 2), (2, 0)], n_qubits=3)
+
+        # Create standard ansatz (qopt annotated ansatz uses control flow)
+        ansatz = create_qaoa_ansatz(cost_op, reps=1, optimize=False, measure=True)
+
+        # Transpile for AerSimulator without qopt passes
+        # (qopt passes add control flow constructs not supported by Aer)
+        backend = AerSimulator()
+        config = TranspilationConfig(use_qopt_best_practices=False)
+        pm = create_pass_manager(backend=backend, num_qubits=3, config=config)
+        transpiled = pm.run(ansatz)
+
+        # Assign parameters and run
+        params = [0.5, 0.3]
+        bound = transpiled.assign_parameters(params)
+
+        sampler = AerSampler()
+        job = sampler.run([bound], shots=100)
+        result = job.result()
+
+        assert result is not None
+
+    def test_qopt_passes_structure(self):
+        """Test that qopt passes are properly structured in pass manager."""
+        from qiskit.transpiler import PassManager
+
+        config = TranspilationConfig(
+            use_qopt_best_practices=True,
+            swap_strategy="line",
+        )
+        pm = create_pass_manager(num_qubits=6, config=config)
+
+        # Verify pre_init has the expected passes
+        assert pm.pre_init is not None
+        assert isinstance(pm.pre_init, PassManager)
+
+    def test_annotated_ansatz_with_larger_graph(self):
+        """Test annotated ansatz with a larger graph."""
+        # Create 8-node graph
+        edges = [(i, (i + 1) % 8) for i in range(8)]
+        cost_op = maxcut_operator(edges, n_qubits=8)
+
+        ansatz = create_qaoa_ansatz(cost_op, reps=3, optimize=True, measure=False)
+
+        assert ansatz.num_qubits == 8
+        assert ansatz.num_parameters == 6  # 3 gamma + 3 beta
 
 
 if __name__ == "__main__":
