@@ -71,6 +71,58 @@ where $P_\alpha \in \{I, X, Y, Z\}^{\otimes n}$ are arbitrary Pauli strings.
 | Fermi-Hubbard | XX, YY, ZZ, Z |
 | Quantum Chemistry | All 2-local Paulis |
 
+### 1.4 Relevance Assessment: Combinatorial Optimization vs Quantum Chemistry
+
+> **Important**: General Pauli support is **not relevant** for combinatorial optimization problems. This section clarifies when this extension is needed.
+
+#### Why Combinatorial Optimization Uses Ising (Z-only) Hamiltonians
+
+Combinatorial optimization problems encode solutions in **classical bitstrings**, which map naturally to the computational basis:
+
+| Problem | Encoding | Hamiltonian Terms |
+|---------|----------|-------------------|
+| MaxCut | x_i ∈ {0,1} → partition | ZZ (edge penalties) |
+| MIS | x_i ∈ {0,1} → in/out of set | Z, ZZ |
+| TSP | x_ij ∈ {0,1} → route selection | Z, ZZ |
+| Graph Coloring | x_ik ∈ {0,1} → color assignment | Z, ZZ |
+| QUBO/Ising | s_i ∈ {-1,+1} → spin | Z, ZZ |
+| LABS | s_i ∈ {-1,+1} → sequence | Z, ZZ, ZZZZ (4-local) |
+
+**All these are diagonal in the computational basis** — the cost function only depends on bitstring values, not superpositions.
+
+#### When General Pauli (X, Y) Terms Are Needed
+
+| Application | Why X/Y terms appear |
+|-------------|---------------------|
+| **Quantum Chemistry (VQE)** | Fermionic operators → Jordan-Wigner/Bravyi-Kitaev → XX, YY, XY |
+| **Condensed Matter** | Heisenberg model (XX + YY + ZZ), transverse field Ising (Z + X) |
+| **Quantum Simulation** | Simulating actual quantum systems with non-classical correlations |
+
+These are fundamentally different — they're simulating **quantum systems**, not encoding **classical optimization problems**.
+
+#### The Key Distinction
+
+```
+Combinatorial Optimization:
+  Classical problem → Ising encoding → QAOA/VQE → Measure → Classical solution
+  (X, Y terms never appear in the cost Hamiltonian)
+
+Quantum Chemistry/Physics:
+  Quantum system → Pauli decomposition → VQE → Measure → Ground state energy
+  (X, Y terms are intrinsic to the physics)
+```
+
+#### Priority Recommendation
+
+If `qiskit-addon-hgle` is focused primarily on **combinatorial optimization** (MaxCut, MIS, LABS, scheduling, etc.):
+
+| Extension | Priority | Rationale |
+|-----------|----------|-----------|
+| **LABS / Higher-order Z (k-local)** | **High** | Enables harder combinatorial problems (LABS, PUBO) |
+| **General Pauli** | **Low** | Only needed for quantum chemistry/condensed matter VQE |
+
+General Pauli support would expand HGLE's scope to quantum chemistry, but that's a **different application domain** with different users, benchmarks, and validation requirements.
+
 ---
 
 ## 2. Technical Analysis
