@@ -160,9 +160,8 @@ The library is sampler-agnostic, so this choice is in user code, not the library
 For running on real hardware, install the optional `qopt-best-practices` package for optimized QAOA circuit transpilation:
 
 ```bash
-pip install qiskit-addon-hgle[qopt]
-# or
-pip install qopt-best-practices
+# Install from GitHub (not yet on PyPI)
+pip install git+https://github.com/qiskit-community/qopt-best-practices.git
 ```
 
 Then use the transpilation utilities:
