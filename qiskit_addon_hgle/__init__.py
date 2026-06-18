@@ -49,6 +49,14 @@ from .features import (
     compute_ising_energy,
     extract_ising_structure,
 )
+from .features_higher_order import (
+    build_higher_order_features,
+    build_higher_order_features_with_counts,
+    compute_higher_order_energy,
+    extract_higher_order_structure,
+    get_hamiltonian_locality,
+    is_ising_hamiltonian,
+)
 from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
@@ -57,7 +65,7 @@ from .strategies import (
     CompressionStrategy,
     LeverageCompression,
 )
-from .systems import MaxCutSystem, MISSystem, SystemDefinition
+from .systems import LABSSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 
 __all__ = [
@@ -68,11 +76,18 @@ __all__ = [
     "compute_kappa_r",
     "hgle_energy_estimate",
     "CompressionResult",
-    # Layer 1: Pure Functions - Features
+    # Layer 1: Pure Functions - Features (Ising/2-local)
     "build_ising_features",
     "build_ising_features_with_counts",
     "extract_ising_structure",
     "compute_ising_energy",
+    # Layer 1: Pure Functions - Features (Higher-order/k-local)
+    "build_higher_order_features",
+    "build_higher_order_features_with_counts",
+    "extract_higher_order_structure",
+    "compute_higher_order_energy",
+    "get_hamiltonian_locality",
+    "is_ising_hamiltonian",
     # Layer 1: Pure Functions - Diagnostics
     "compute_eds",
     "compute_scs",
@@ -103,6 +118,7 @@ __all__ = [
     "SystemDefinition",
     "MaxCutSystem",
     "MISSystem",
+    "LABSSystem",
 ]
 
 __version__ = "0.1.0"
