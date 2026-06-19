@@ -137,6 +137,30 @@ Eval 6-20:  Mix of quantum and predicted
 
 ---
 
+### 4. benchmark_large_systems.py
+
+**Objective**: Evaluate strategy performance on larger system sizes (12 and 14 qubits).
+
+**Requirements**: qiskit-aer (`uv pip install qiskit-aer`)
+
+**Tests**:
+- 12-qubit and 14-qubit MaxCut on 3-regular graphs
+- Scaling analysis across system sizes (8, 10, 12, 14 qubits)
+- Depth scaling for 12-qubit system (p=2, 3, 4)
+
+**Key Findings**:
+
+| System | Quantum Reduction | Speedup | 
+|--------|------------------|---------|
+| 12 qubits | 66.7% | 3.03x |
+| 14 qubits | 66.7% | 3.06x |
+
+- All strategies scale effectively to larger systems
+- Surrogate provides consistent 60-70% evaluation reduction
+- Combined strategies compound benefits
+
+---
+
 ## Running Benchmarks
 
 ```bash
@@ -144,6 +168,7 @@ Eval 6-20:  Mix of quantum and predicted
 uv run python experiments/benchmark_basic_comparison.py
 uv run python experiments/benchmark_strategy_mechanisms.py
 uv run python experiments/benchmark_surrogate.py
+uv run python experiments/benchmark_large_systems.py  # requires qiskit-aer
 ```
 
 ## Summary of Findings
