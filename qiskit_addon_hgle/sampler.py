@@ -379,11 +379,19 @@ class HGLESampler:
                 A, energies, counts_array, transformed_params, tau=self._config.tau
             )
         else:
-            # No warmstart merging - use fresh samples with uniform weights
+            # No warmstart merging - compute weights
             A_merged = A
             energies_merged = energies
-            weights = counts_array.astype(np.float64)
-            weights = weights / np.sum(weights)
+
+            # Adaptive shots: compute importance-based weights
+            if context.get("adaptive_shots_enabled"):
+                weights = self._pipeline.compute_adaptive_weights(
+                    A, energies, counts_array, transformed_params
+                )
+            else:
+                # Uniform weights based on counts
+                weights = counts_array.astype(np.float64)
+                weights = weights / np.sum(weights)
 
         # Cache current samples for next iteration's warmstart
         # Use transformed_params since that's what was actually run on the circuit
@@ -424,6 +432,12 @@ class HGLESampler:
 
         # Update pipeline history with actual evaluation
         self._pipeline.update_history(evaluation, params=transformed_params)
+
+        # Update adaptive shots history for importance tracking
+        if self._config.adaptive_shots is not None:
+            self._pipeline.update_adaptive_shots_history(
+                transformed_params, compression.energy
+            )
 
         return evaluation
 

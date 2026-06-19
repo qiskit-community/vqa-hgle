@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 
 from ..compression import CompressionResult
 from .base import CompressionStrategy
+from ._adaptive_shots import _AdaptiveShotsHandler
 from ._surrogate import _SurrogateHandler
 from ._warmstart import _WarmstartHandler
 
@@ -65,6 +66,11 @@ class _StrategyPipeline:
         self._surrogate: _SurrogateHandler | None = None
         if config.surrogate is not None:
             self._surrogate = _SurrogateHandler(config.surrogate)
+
+        # Initialize adaptive shots handler if enabled
+        self._adaptive_shots: _AdaptiveShotsHandler | None = None
+        if config.adaptive_shots is not None:
+            self._adaptive_shots = _AdaptiveShotsHandler(config.adaptive_shots)
 
     def prepare_evaluation(
         self,
@@ -254,23 +260,20 @@ class _StrategyPipeline:
         self,
         params: NDArray[np.float64],
     ) -> dict[str, Any]:
-        """Compute adaptive shot allocation.
+        """Compute adaptive shot allocation context.
 
         Args:
             params: Current parameters.
 
         Returns:
-            Context dict with shot allocation information.
+            Context dict with adaptive shots information.
         """
-        config = self._config.adaptive_shots
-        if config is None:
+        if self._adaptive_shots is None:
             return {}
 
-        # Placeholder: actual shot allocation will be computed when
-        # adaptive shots handler is fully implemented
         return {
             "adaptive_shots_enabled": True,
-            "min_shots": config.min_shots_per_probe,
+            "min_shots": self._config.adaptive_shots.min_shots_per_probe,
         }
 
     def cache_samples_for_warmstart(
@@ -419,3 +422,54 @@ class _StrategyPipeline:
         """
         if self._warmstart is not None:
             self._warmstart.clear_cache()
+
+    def compute_adaptive_weights(
+        self,
+        features: NDArray[np.float64],
+        energies: NDArray[np.float64],
+        counts: NDArray[np.int64],
+        params: NDArray[np.float64] | None = None,
+        leverage_scores: NDArray[np.float64] | None = None,
+    ) -> NDArray[np.float64]:
+        """Compute adaptive importance weights for samples.
+
+        When adaptive shots is enabled, computes weights based on sample
+        importance. Otherwise returns uniform weights based on counts.
+
+        Args:
+            features: Feature matrix.
+            energies: Energy values for each sample.
+            counts: Raw counts for each sample.
+            params: Current parameters (for distance-based weighting).
+            leverage_scores: Leverage scores from compression (optional).
+
+        Returns:
+            Normalized importance weights.
+        """
+        if self._adaptive_shots is None:
+            # No adaptive shots - use count-based uniform weights
+            weights = counts.astype(np.float64)
+            return weights / np.sum(weights)
+
+        if leverage_scores is not None:
+            return self._adaptive_shots.compute_leverage_adjusted_weights(
+                features, energies, counts, leverage_scores
+            )
+        else:
+            return self._adaptive_shots.compute_importance_weights(
+                features, energies, counts, params
+            )
+
+    def update_adaptive_shots_history(
+        self,
+        params: NDArray[np.float64],
+        energy: float,
+    ) -> None:
+        """Update adaptive shots handler with new observation.
+
+        Args:
+            params: Parameter values.
+            energy: Energy at these parameters.
+        """
+        if self._adaptive_shots is not None:
+            self._adaptive_shots.update_best(params, energy)

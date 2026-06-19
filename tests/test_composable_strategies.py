@@ -485,3 +485,156 @@ class TestBackwardCompatibility:
         HGLESampler(sampler, ansatz, cost_op, config=HGLEConfig())
         HGLESampler(sampler, ansatz, cost_op, strategy=LeverageCompression())
         HGLESampler(sampler, ansatz, cost_op, config=HGLEConfig(), strategy=LeverageCompression())
+
+
+class TestAdaptiveShotsHandler:
+    """Tests for adaptive shots handler."""
+
+    def test_handler_compute_importance_weights(self):
+        """Test importance weight computation."""
+        from qiskit_addon_hgle.strategies._adaptive_shots import _AdaptiveShotsHandler
+
+        handler = _AdaptiveShotsHandler(AdaptiveShotsConfig())
+
+        features = np.random.randn(10, 5)
+        energies = np.array([-1.0, -0.5, 0.0, 0.5, 1.0, -0.8, -0.3, 0.2, 0.7, -0.1])
+        counts = np.array([10, 20, 30, 15, 25, 18, 22, 28, 12, 20], dtype=np.int64)
+
+        weights = handler.compute_importance_weights(features, energies, counts)
+
+        assert len(weights) == len(energies)
+        assert np.isclose(np.sum(weights), 1.0)
+        assert np.all(weights >= 0)
+
+    def test_handler_weights_favor_extreme_energies(self):
+        """Test that extreme energies get higher weights."""
+        from qiskit_addon_hgle.strategies._adaptive_shots import _AdaptiveShotsHandler
+
+        config = AdaptiveShotsConfig(importance_exponent=2.0)
+        handler = _AdaptiveShotsHandler(config)
+
+        features = np.random.randn(5, 3)
+        # Middle energy should get lower weight than extremes
+        energies = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
+        counts = np.ones(5, dtype=np.int64) * 100  # Equal counts
+
+        weights = handler.compute_importance_weights(features, energies, counts)
+
+        # Extreme energies (-2, 2) should have higher weights than middle (0)
+        assert weights[0] > weights[2]  # -2.0 > 0.0
+        assert weights[4] > weights[2]  # 2.0 > 0.0
+
+    def test_handler_update_best(self):
+        """Test best tracking updates correctly."""
+        from qiskit_addon_hgle.strategies._adaptive_shots import _AdaptiveShotsHandler
+
+        handler = _AdaptiveShotsHandler(AdaptiveShotsConfig())
+
+        params1 = np.array([0.5, 0.3])
+        params2 = np.array([0.6, 0.4])
+
+        handler.update_best(params1, -1.0)
+        assert handler.best_energy == -1.0
+        assert handler.n_updates == 1
+
+        handler.update_best(params2, -0.5)  # Worse energy
+        assert handler.best_energy == -1.0  # Should not update
+        assert handler.n_updates == 2
+
+        handler.update_best(params2, -1.5)  # Better energy
+        assert handler.best_energy == -1.5  # Should update
+        assert handler.n_updates == 3
+
+    def test_handler_shot_allocation(self):
+        """Test shot allocation across probes."""
+        from qiskit_addon_hgle.strategies._adaptive_shots import _AdaptiveShotsHandler
+
+        config = AdaptiveShotsConfig(min_shots_per_probe=100)
+        handler = _AdaptiveShotsHandler(config)
+
+        shots = handler.get_shot_allocation(n_total_shots=1000, n_probes=5)
+
+        assert len(shots) == 5
+        assert np.sum(shots) == 1000
+        assert np.all(shots >= config.min_shots_per_probe)
+
+    def test_handler_clear(self):
+        """Test clear resets state."""
+        from qiskit_addon_hgle.strategies._adaptive_shots import _AdaptiveShotsHandler
+
+        handler = _AdaptiveShotsHandler(AdaptiveShotsConfig())
+        handler.update_best(np.array([0.5, 0.3]), -1.0)
+
+        assert handler.best_energy == -1.0
+        assert handler.n_updates == 1
+
+        handler.clear()
+
+        assert handler.best_energy == float("inf")
+        assert handler.n_updates == 0
+
+
+class TestAdaptiveShotsIntegration:
+    """Integration tests for adaptive shots with HGLESampler."""
+
+    def test_sampler_with_adaptive_shots_only(self):
+        """Test sampler with only adaptive shots enabled."""
+        cost_op = _create_test_problem(3)
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        config = HGLEConfig(
+            n_samples=128,
+            adaptive_shots=AdaptiveShotsConfig(),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+        params = np.array([0.5, 0.3])
+        result = hgle.evaluate(params)
+
+        assert isinstance(result.energy, float)
+        assert hgle.eval_count == 1
+
+    def test_sampler_with_adaptive_shots_and_warmstart(self):
+        """Test sampler with adaptive shots and warmstart."""
+        cost_op = _create_test_problem(3)
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        config = HGLEConfig(
+            n_samples=128,
+            adaptive_shots=AdaptiveShotsConfig(),
+            warmstart=WarmstartConfig(),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+        params1 = np.array([0.5, 0.3])
+        params2 = np.array([0.55, 0.35])
+
+        result1 = hgle.evaluate(params1)
+        result2 = hgle.evaluate(params2)
+
+        assert isinstance(result1.energy, float)
+        assert isinstance(result2.energy, float)
+        assert hgle.eval_count == 2
+
+    def test_consecutive_evaluations_update_adaptive_history(self):
+        """Test that consecutive evaluations update adaptive shots history."""
+        cost_op = _create_test_problem(3)
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        config = HGLEConfig(
+            n_samples=128,
+            adaptive_shots=AdaptiveShotsConfig(),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+        # Run multiple evaluations
+        for i in range(5):
+            params = np.array([0.5 + i * 0.1, 0.3 + i * 0.05])
+            hgle.evaluate(params)
+
+        assert hgle.eval_count == 5
+        # Handler should have tracked all updates
+        assert hgle._pipeline._adaptive_shots.n_updates == 5
