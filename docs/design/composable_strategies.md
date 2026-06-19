@@ -2,9 +2,16 @@
 
 ## Overview
 
-This document proposes a composable strategy architecture for qiskit-addon-hgle that enables combining multiple optimization strategies without breaking existing functionality.
+This document proposes a composable strategy architecture for qiskit-addon-hgle that enables combining multiple optimization strategies **without breaking existing functionality**.
 
-## Current Architecture
+## Design Principles
+
+1. **Zero Breaking Changes** - All existing code continues to work unchanged
+2. **Additive API** - New features added via optional config fields
+3. **Internal Composition** - Complex orchestration hidden from users
+4. **Qiskit Addon Compliant** - Follows patterns from qiskit-addon-obp/sqd
+
+## Current Architecture (Unchanged)
 
 The current implementation uses a single `CompressionStrategy` protocol:
 
@@ -14,20 +21,133 @@ class CompressionStrategy(Protocol):
         ...
 ```
 
-**Limitation**: Only one strategy can be active at a time.
+**This protocol and all existing strategies remain unchanged.**
+
+Current usage (continues to work):
+```python
+hgle = HGLESampler(
+    sampler, ansatz, cost_op,
+    config=HGLEConfig(rank=30),
+    strategy=CachedCompression()
+)
+```
 
 ## Proposed Architecture
 
-### Design Principles
+### User-Facing API: Extended HGLEConfig
 
-1. **Backward Compatible** - Existing code continues to work
-2. **Opt-in Composition** - Users explicitly enable composition
-3. **Clear Intervention Points** - Strategies operate at well-defined stages
-4. **Minimal Coupling** - Strategies don't need to know about each other
+New strategies are enabled via **optional fields** in `HGLEConfig`:
+
+```python
+@dataclass
+class HGLEConfig:
+    """Configuration for HGLESampler.
+    
+    Core settings (unchanged):
+        rank: Target compression rank.
+        rank_fraction: Fraction of features if rank is None.
+        n_samples: Shots per evaluation.
+        tau: Boltzmann temperature for weighting.
+        track_diagnostics: Whether to compute HES diagnostics.
+    
+    Strategy settings (new, all optional):
+        warmstart: Enable sample reuse via importance sampling.
+        layer_collapse: Fix early QAOA layers to universal values.
+        surrogate: Enable GP-based probe screening.
+        adaptive_shots: Enable variance-aware shot allocation.
+    """
+    
+    # Core settings (UNCHANGED)
+    rank: int | None = None
+    rank_fraction: float = 0.5
+    n_samples: int = 1024
+    tau: float = 1.0
+    track_diagnostics: bool = True
+    
+    # Strategy settings (NEW - all default to None = disabled)
+    warmstart: WarmstartConfig | None = None
+    layer_collapse: LayerCollapseConfig | None = None
+    surrogate: SurrogateConfig | None = None
+    adaptive_shots: AdaptiveShotsConfig | None = None
+```
+
+### Usage Examples
+
+```python
+# EXISTING CODE - works exactly as before (zero changes needed)
+hgle = HGLESampler(sampler, ansatz, cost_op)
+hgle = HGLESampler(sampler, ansatz, cost_op, strategy=CachedCompression())
+
+# NEW: Enable warmstart via config
+config = HGLEConfig(
+    rank=30,
+    warmstart=WarmstartConfig(reuse_fraction=0.5),
+)
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+# NEW: Combine multiple strategies
+config = HGLEConfig(
+    rank=30,
+    warmstart=WarmstartConfig(reuse_fraction=0.5),
+    layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+)
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=CachedCompression())
+
+# NEW: Full stack for maximum reduction
+config = HGLEConfig(
+    rank=30,
+    warmstart=WarmstartConfig(),
+    layer_collapse=LayerCollapseConfig(),
+    surrogate=SurrogateConfig(screening_ratio=0.7),
+    adaptive_shots=AdaptiveShotsConfig(),
+)
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=CachedCompression())
+```
+
+### Strategy Configuration Dataclasses
+
+Each strategy has its own config dataclass (following Qiskit addon patterns like `OperatorBudget`):
+
+```python
+@dataclass
+class WarmstartConfig:
+    """Configuration for sample reuse via importance sampling."""
+    reuse_fraction: float = 0.5
+    min_effective_samples: int = 50
+    max_weight_ratio: float = 10.0
+
+
+@dataclass
+class LayerCollapseConfig:
+    """Configuration for fixing early QAOA layers."""
+    n_layers_to_fix: int = 1
+    use_universal_params: bool = True
+    gamma_universal: float = 0.6155
+    beta_universal: float = 0.3927
+
+
+@dataclass  
+class SurrogateConfig:
+    """Configuration for GP-based probe screening."""
+    screening_ratio: float = 0.7
+    n_initial: int = 10
+    kernel_lengthscale: float = 1.0
+    ucb_kappa: float = 2.0
+
+
+@dataclass
+class AdaptiveShotsConfig:
+    """Configuration for variance-aware shot allocation."""
+    min_shots_per_probe: int = 32
+    importance_exponent: float = 1.0
+    distance_decay: float = 2.0
+```
+
+## Internal Architecture (Hidden from Users)
 
 ### Strategy Layers
 
-Strategies operate at different layers of the HGLE pipeline:
+Internally, strategies operate at different layers of the HGLE pipeline:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -65,287 +185,67 @@ Strategies operate at different layers of the HGLE pipeline:
 | **Compression** | Feature matrix → energy | Cached SVD (F), Adaptive Rank, Leverage |
 | **Optimization** | Around optimizer loop | Surrogate (D), BFGS Probe (B) |
 
-### Protocol Hierarchy
+### Internal Strategy Pipeline (Implementation Detail)
+
+The pipeline is built **internally** from the config - users never see it:
 
 ```python
-from abc import ABC, abstractmethod
-from typing import Protocol, runtime_checkable
-from dataclasses import dataclass
-from enum import Enum, auto
-
-class StrategyLayer(Enum):
-    """Layer at which a strategy operates."""
-    CIRCUIT = auto()      # Modifies circuit before execution
-    SAMPLING = auto()     # Modifies sample collection
-    COMPRESSION = auto()  # Modifies feature matrix compression
-    OPTIMIZATION = auto() # Wraps optimization loop
-
-
-@dataclass
-class StrategyMetadata:
-    """Metadata describing a strategy's characteristics."""
-    name: str
-    layer: StrategyLayer
-    description: str
-    compatible_with: list[str] = None  # Strategy names this composes with
-    incompatible_with: list[str] = None  # Mutual exclusions
-
-
-@runtime_checkable
-class BaseStrategy(Protocol):
-    """Base protocol all strategies implement."""
+class _StrategyPipeline:
+    """Internal orchestration of multiple strategies.
     
-    @property
-    def metadata(self) -> StrategyMetadata:
-        """Return strategy metadata."""
-        ...
-    
-    def reset(self) -> None:
-        """Reset any internal state."""
-        ...
-
-
-# Layer-specific protocols
-
-@runtime_checkable
-class CircuitStrategy(BaseStrategy, Protocol):
-    """Strategies that modify the circuit before execution."""
-    
-    def transform_circuit(
-        self,
-        circuit: QuantumCircuit,
-        params: NDArray[np.float64],
-        iteration: int,
-    ) -> tuple[QuantumCircuit, NDArray[np.float64]]:
-        """Transform circuit and/or parameters.
-        
-        Args:
-            circuit: Original ansatz circuit.
-            params: Current parameters.
-            iteration: Current optimization iteration.
-            
-        Returns:
-            Tuple of (transformed_circuit, transformed_params).
-        """
-        ...
-
-
-@runtime_checkable  
-class SamplingStrategy(BaseStrategy, Protocol):
-    """Strategies that modify sample collection."""
-    
-    def prepare_sampling(
-        self,
-        params: NDArray[np.float64],
-        prev_params: NDArray[np.float64] | None,
-        sample_cache: dict | None,
-    ) -> dict:
-        """Prepare for sampling phase.
-        
-        Returns context dict with:
-        - 'n_fresh_samples': how many new samples needed
-        - 'reuse_samples': cached samples to reuse
-        - 'weights': importance weights for reused samples
-        """
-        ...
-    
-    def process_samples(
-        self,
-        counts: dict[str, int],
-        context: dict,
-    ) -> tuple[dict[str, int], NDArray[np.float64]]:
-        """Process samples after collection.
-        
-        Returns:
-            Tuple of (processed_counts, sample_weights).
-        """
-        ...
-
-
-@runtime_checkable
-class CompressionStrategy(BaseStrategy, Protocol):
-    """Strategies that modify feature matrix compression."""
-    
-    def compress(
-        self,
-        A: NDArray[np.float64],
-        energies: NDArray[np.float64],
-        coefficients: NDArray[np.float64],
-        *,
-        rank: int | None = None,
-        rank_fraction: float = 0.5,
-        context: dict | None = None,
-    ) -> CompressionResult:
-        """Compress feature matrix and estimate energy."""
-        ...
-
-
-@runtime_checkable
-class OptimizationStrategy(BaseStrategy, Protocol):
-    """Strategies that wrap the optimization loop."""
-    
-    def should_evaluate(
-        self,
-        params: NDArray[np.float64],
-        iteration: int,
-        history: list[tuple[NDArray, float]],
-    ) -> bool:
-        """Decide whether to perform full circuit evaluation.
-        
-        Used by Surrogate strategy to skip unpromising probes.
-        """
-        ...
-    
-    def update(
-        self,
-        params: NDArray[np.float64],
-        energy: float,
-        metadata: dict,
-    ) -> None:
-        """Update internal model after evaluation."""
-        ...
-    
-    def predict(
-        self,
-        params: NDArray[np.float64],
-    ) -> tuple[float, float]:
-        """Predict energy without circuit evaluation.
-        
-        Returns:
-            Tuple of (predicted_energy, uncertainty).
-        """
-        ...
-```
-
-### Strategy Pipeline
-
-```python
-@dataclass
-class StrategyPipeline:
-    """Composes multiple strategies across layers.
-    
-    Example:
-        >>> pipeline = StrategyPipeline(
-        ...     circuit=[LayerCollapseStrategy()],
-        ...     sampling=[WarmstartStrategy()],
-        ...     compression=[CachedCompression()],
-        ...     optimization=[SurrogateStrategy()],
-        ... )
-        >>> hgle = HGLESampler(sampler, ansatz, cost_op, pipeline=pipeline)
+    This class is an implementation detail - users configure strategies
+    via HGLEConfig, and this class handles the composition internally.
     """
     
-    circuit: list[CircuitStrategy] = None
-    sampling: list[SamplingStrategy] = None
-    compression: list[CompressionStrategy] = None
-    optimization: list[OptimizationStrategy] = None
-    
-    def __post_init__(self):
-        self.circuit = self.circuit or []
-        self.sampling = self.sampling or []
-        self.compression = self.compression or []
-        self.optimization = self.optimization or []
-        self._validate_compatibility()
-    
-    def _validate_compatibility(self):
-        """Check that all strategies are compatible."""
-        all_strategies = (
-            self.circuit + self.sampling + 
-            self.compression + self.optimization
-        )
-        names = {s.metadata.name for s in all_strategies}
+    def __init__(self, config: HGLEConfig, compression_strategy: CompressionStrategy):
+        self._config = config
+        self._compression = compression_strategy
         
-        for strategy in all_strategies:
-            meta = strategy.metadata
-            if meta.incompatible_with:
-                conflicts = names & set(meta.incompatible_with)
-                if conflicts:
-                    raise ValueError(
-                        f"Strategy '{meta.name}' is incompatible with: {conflicts}"
-                    )
+        # Initialize enabled strategies from config
+        self._warmstart = _WarmstartHandler(config.warmstart) if config.warmstart else None
+        self._layer_collapse = _LayerCollapseHandler(config.layer_collapse) if config.layer_collapse else None
+        self._surrogate = _SurrogateHandler(config.surrogate) if config.surrogate else None
+        self._adaptive_shots = _AdaptiveShotsHandler(config.adaptive_shots) if config.adaptive_shots else None
     
-    def apply_circuit_transforms(
-        self,
-        circuit: QuantumCircuit,
-        params: NDArray,
-        iteration: int,
-    ) -> tuple[QuantumCircuit, NDArray]:
-        """Apply all circuit-layer strategies in order."""
-        for strategy in self.circuit:
-            circuit, params = strategy.transform_circuit(circuit, params, iteration)
-        return circuit, params
-    
-    def prepare_sampling(
-        self,
-        params: NDArray,
-        prev_params: NDArray | None,
-        cache: dict | None,
-    ) -> dict:
-        """Merge sampling preparation from all sampling strategies."""
-        context = {'n_fresh_samples': None, 'reuse_samples': {}, 'weights': None}
-        for strategy in self.sampling:
-            ctx = strategy.prepare_sampling(params, prev_params, cache)
-            # Merge contexts (last strategy wins on conflicts)
-            context.update(ctx)
-        return context
-    
-    def compress(
-        self,
-        A: NDArray,
-        energies: NDArray,
-        coefficients: NDArray,
-        **kwargs,
-    ) -> CompressionResult:
-        """Apply compression strategies in chain.
+    def prepare_evaluation(self, params, iteration, prev_params):
+        """Prepare for evaluation - apply circuit and sampling strategies."""
+        context = {}
         
-        If multiple compression strategies, they chain:
-        strategy1 -> strategy2 -> ... -> final result
-        """
-        if not self.compression:
-            from .strategies import LeverageCompression
-            return LeverageCompression().compress(A, energies, coefficients, **kwargs)
+        # Circuit layer: layer collapse
+        if self._layer_collapse:
+            params = self._layer_collapse.transform_params(params, iteration)
+            context['layer_collapse_active'] = True
         
-        # For single strategy, just call it
-        if len(self.compression) == 1:
-            return self.compression[0].compress(A, energies, coefficients, **kwargs)
+        # Sampling layer: warmstart preparation
+        if self._warmstart:
+            context.update(self._warmstart.prepare(params, prev_params))
         
-        # For multiple, chain them (each can modify context)
-        context = kwargs.get('context', {})
-        result = None
-        for strategy in self.compression:
-            result = strategy.compress(
-                A, energies, coefficients, 
-                context=context, **kwargs
-            )
-            # Pass result metadata to next strategy
-            context['prev_result'] = result
-        return result
+        # Sampling layer: adaptive shots
+        if self._adaptive_shots:
+            context.update(self._adaptive_shots.allocate(params))
+        
+        return params, context
     
-    def should_evaluate(
-        self,
-        params: NDArray,
-        iteration: int,
-        history: list,
-    ) -> bool:
-        """Check if any optimization strategy wants to skip evaluation."""
-        for strategy in self.optimization:
-            if not strategy.should_evaluate(params, iteration, history):
-                return False
+    def should_evaluate(self, params, iteration, history):
+        """Check if surrogate wants to skip this evaluation."""
+        if self._surrogate and iteration > self._surrogate.n_initial:
+            return self._surrogate.should_evaluate(params)
         return True
     
-    def reset(self):
-        """Reset all strategies."""
-        for strategy in (
-            self.circuit + self.sampling + 
-            self.compression + self.optimization
-        ):
-            strategy.reset()
+    def compress(self, A, energies, coefficients, **kwargs):
+        """Delegate to the compression strategy."""
+        return self._compression.compress(A, energies, coefficients, **kwargs)
 ```
 
-### Updated HGLESampler
+### Updated HGLESampler (Minimal Changes)
 
 ```python
 class HGLESampler:
-    """Updated HGLESampler with pipeline support."""
+    """HGLESampler with optional strategy composition.
+    
+    The __init__ signature is UNCHANGED - new strategies are enabled
+    via optional fields in HGLEConfig.
+    """
     
     def __init__(
         self,
@@ -353,275 +253,68 @@ class HGLESampler:
         ansatz: QuantumCircuit,
         cost_operator: SparsePauliOp,
         config: HGLEConfig | None = None,
-        # New: support both single strategy and pipeline
-        strategy: CompressionStrategy | None = None,
-        pipeline: StrategyPipeline | None = None,
+        strategy: CompressionStrategy | None = None,  # UNCHANGED
     ):
         self._sampler = sampler
         self._ansatz = ansatz
         self._cost_operator = cost_operator
         self._config = config or HGLEConfig()
+        self._strategy = strategy or LeverageCompression()
         
-        # Backward compatible: single strategy becomes a pipeline
-        if pipeline is not None:
-            self._pipeline = pipeline
-        elif strategy is not None:
-            self._pipeline = StrategyPipeline(compression=[strategy])
-        else:
-            from .strategies import LeverageCompression
-            self._pipeline = StrategyPipeline(compression=[LeverageCompression()])
+        # NEW: Build internal pipeline if any strategies enabled in config
+        self._pipeline = self._build_pipeline()
         
-        # ... rest of initialization ...
-        self._prev_params = None
-        self._sample_cache = {}
+        # ... rest unchanged ...
+    
+    def _build_pipeline(self) -> _StrategyPipeline | None:
+        """Build internal pipeline if strategies are configured."""
+        config = self._config
+        if any([config.warmstart, config.layer_collapse, 
+                config.surrogate, config.adaptive_shots]):
+            return _StrategyPipeline(config, self._strategy)
+        return None
     
     def evaluate(self, params: NDArray) -> HGLEEvaluation:
-        """Evaluate with full pipeline."""
+        """Evaluate with optional pipeline."""
         self._eval_count += 1
+        
+        # If no pipeline, use existing simple path (UNCHANGED behavior)
+        if self._pipeline is None:
+            return self._evaluate_simple(params)
+        
+        # With pipeline, use orchestrated path
+        return self._evaluate_with_pipeline(params)
+    
+    def _evaluate_simple(self, params: NDArray) -> HGLEEvaluation:
+        """Original evaluation path - completely unchanged."""
+        # ... existing implementation exactly as before ...
+    
+    def _evaluate_with_pipeline(self, params: NDArray) -> HGLEEvaluation:
+        """Evaluation with strategy pipeline."""
         iteration = self._eval_count
         
-        # 1. Circuit layer transforms
-        circuit, params = self._pipeline.apply_circuit_transforms(
-            self._circuit, params, iteration
+        # Prepare (circuit + sampling layers)
+        params, context = self._pipeline.prepare_evaluation(
+            params, iteration, self._prev_params
         )
         
-        # 2. Check if optimization layer wants to skip
+        # Check surrogate
         if not self._pipeline.should_evaluate(params, iteration, self._history):
-            # Return predicted value from surrogate
-            pred_energy, _ = self._pipeline.optimization[0].predict(params)
-            return HGLEEvaluation(
-                energy=pred_energy,
-                compression=None,
-                diagnostics=None,
-                counts={},
-                is_surrogate=True,
-            )
+            return self._surrogate_prediction(params)
         
-        # 3. Sampling layer preparation
-        sample_context = self._pipeline.prepare_sampling(
-            params, self._prev_params, self._sample_cache
-        )
+        # Execute circuit and collect samples
+        # ... sampling with context ...
         
-        # 4. Execute circuit and collect samples
-        n_samples = sample_context.get('n_fresh_samples') or self._config.n_samples
-        job = self._sampler.run([(circuit, params)], shots=n_samples)
-        result = job.result()[0]
-        counts = _extract_counts(result)
-        
-        # 5. Process samples (sampling layer)
-        for strategy in self._pipeline.sampling:
-            counts, weights = strategy.process_samples(counts, sample_context)
-        
-        # 6. Build feature matrix
-        A, energies = self._build_features(counts)
-        
-        # 7. Compression layer
-        compression = self._pipeline.compress(
-            A, energies, self._coefficients,
-            rank=self._config.rank,
-            rank_fraction=self._config.rank_fraction,
-        )
-        
-        # 8. Update optimization layer models
-        for strategy in self._pipeline.optimization:
-            strategy.update(params, compression.energy, {'compression': compression})
+        # Compression (delegates to user's strategy)
+        compression = self._pipeline.compress(A, energies, self._coefficients, ...)
         
         # Update state
         self._prev_params = params.copy()
-        self._sample_cache = sample_context.get('updated_cache', self._sample_cache)
         
-        # ... diagnostics and return ...
+        return HGLEEvaluation(...)
 ```
 
-### Example Strategy Implementations
-
-#### Layer Collapse Strategy
-
-```python
-@dataclass
-class LayerCollapseStrategy:
-    """Strategy I: Fix early QAOA layers to universal values.
-    
-    Based on concentration results showing early layers converge
-    to problem-independent values for large graphs.
-    """
-    
-    fix_fraction: float = 0.5  # Fraction of layers to fix
-    gamma_universal: float = 0.25 * np.pi
-    beta_universal: float = 0.25 * np.pi
-    warmup_iterations: int = 5  # Full optimization before fixing
-    
-    _fixed_layers: int = 0
-    _iteration: int = 0
-    
-    @property
-    def metadata(self) -> StrategyMetadata:
-        return StrategyMetadata(
-            name="layer_collapse",
-            layer=StrategyLayer.CIRCUIT,
-            description="Fix early QAOA layers to universal values",
-            compatible_with=["warmstart", "cached", "surrogate"],
-        )
-    
-    def reset(self):
-        self._fixed_layers = 0
-        self._iteration = 0
-    
-    def transform_circuit(
-        self,
-        circuit: QuantumCircuit,
-        params: NDArray,
-        iteration: int,
-    ) -> tuple[QuantumCircuit, NDArray]:
-        self._iteration = iteration
-        
-        if iteration < self.warmup_iterations:
-            return circuit, params
-        
-        p = len(params) // 2  # QAOA depth
-        n_fix = int(p * self.fix_fraction)
-        
-        if n_fix == 0:
-            return circuit, params
-        
-        # Fix first n_fix layers to universal values
-        new_params = params.copy()
-        new_params[:n_fix] = self.gamma_universal  # gammas
-        new_params[p:p+n_fix] = self.beta_universal  # betas
-        
-        self._fixed_layers = n_fix
-        return circuit, new_params
-```
-
-#### Warmstart Strategy
-
-```python
-@dataclass
-class WarmstartStrategy:
-    """Strategy A: Reuse samples via importance sampling."""
-    
-    reuse_fraction: float = 0.5
-    min_effective_samples: int = 50
-    max_weight_ratio: float = 10.0
-    
-    _sample_cache: dict = None
-    _param_history: list = None
-    
-    @property
-    def metadata(self) -> StrategyMetadata:
-        return StrategyMetadata(
-            name="warmstart",
-            layer=StrategyLayer.SAMPLING,
-            description="Reuse samples via importance sampling",
-            compatible_with=["layer_collapse", "cached", "adaptive_rank"],
-        )
-    
-    def reset(self):
-        self._sample_cache = {}
-        self._param_history = []
-    
-    def prepare_sampling(
-        self,
-        params: NDArray,
-        prev_params: NDArray | None,
-        cache: dict | None,
-    ) -> dict:
-        if prev_params is None or not self._sample_cache:
-            return {'n_fresh_samples': None}
-        
-        # Compute importance weights for cached samples
-        weights = self._compute_importance_weights(prev_params, params)
-        n_eff = self._effective_sample_size(weights)
-        
-        if n_eff < self.min_effective_samples:
-            return {'n_fresh_samples': None, 'reuse_samples': {}}
-        
-        n_reuse = int(len(self._sample_cache) * self.reuse_fraction)
-        n_fresh = max(0, len(self._sample_cache) - n_reuse)
-        
-        return {
-            'n_fresh_samples': n_fresh,
-            'reuse_samples': dict(list(self._sample_cache.items())[:n_reuse]),
-            'weights': weights[:n_reuse],
-        }
-    
-    def process_samples(
-        self,
-        counts: dict[str, int],
-        context: dict,
-    ) -> tuple[dict[str, int], NDArray]:
-        # Merge fresh and reused samples
-        reuse = context.get('reuse_samples', {})
-        weights = context.get('weights')
-        
-        merged = dict(counts)
-        for bs, count in reuse.items():
-            merged[bs] = merged.get(bs, 0) + count
-        
-        # Update cache
-        self._sample_cache.update(counts)
-        
-        return merged, weights
-```
-
-#### Surrogate Strategy
-
-```python
-@dataclass
-class SurrogateStrategy:
-    """Strategy D: GP-based probe screening."""
-    
-    n_initial: int = 10  # Evaluations before screening
-    acquisition_threshold: float = 0.1  # Skip if EI < threshold
-    
-    _gp_model: Any = None
-    _X_train: list = None
-    _y_train: list = None
-    
-    @property
-    def metadata(self) -> StrategyMetadata:
-        return StrategyMetadata(
-            name="surrogate",
-            layer=StrategyLayer.OPTIMIZATION,
-            description="GP-based probe screening",
-            compatible_with=["warmstart", "layer_collapse", "cached"],
-            incompatible_with=["bfgs_probe"],  # Both modify optimization
-        )
-    
-    def reset(self):
-        self._gp_model = None
-        self._X_train = []
-        self._y_train = []
-    
-    def should_evaluate(
-        self,
-        params: NDArray,
-        iteration: int,
-        history: list,
-    ) -> bool:
-        if iteration <= self.n_initial:
-            return True  # Always evaluate during warmup
-        
-        if self._gp_model is None:
-            return True
-        
-        # Compute expected improvement
-        ei = self._expected_improvement(params)
-        return ei > self.acquisition_threshold
-    
-    def update(self, params: NDArray, energy: float, metadata: dict):
-        self._X_train.append(params.copy())
-        self._y_train.append(energy)
-        self._fit_gp()
-    
-    def predict(self, params: NDArray) -> tuple[float, float]:
-        if self._gp_model is None:
-            return 0.0, float('inf')
-        mean, std = self._gp_model.predict([params], return_std=True)
-        return float(mean[0]), float(std[0])
-```
-
-### Compatibility Matrix
+## Compatibility Matrix
 
 ```
                     │ LayerCollapse │ Warmstart │ Cached │ AdaptiveRank │ Surrogate │
@@ -632,75 +325,39 @@ Cached (F)          │      ✅       │    ✅     │   -    │      ⚠️
 AdaptiveRank        │      ✅       │    ✅     │  ⚠️*   │       -      │     ✅    │
 Surrogate (D)       │      ✅       │    ✅     │   ✅   │      ✅      │     -     │
 
-* Cached + AdaptiveRank: Both modify compression, order matters
+* Cached + AdaptiveRank: Both are compression strategies - user picks one via strategy= param
 ```
 
-### Migration Path
-
-1. **Phase 1**: Add `StrategyPipeline` class, update `HGLESampler` to accept it
-2. **Phase 2**: Implement `CircuitStrategy` and `SamplingStrategy` protocols
-3. **Phase 3**: Add Layer Collapse and Warmstart strategies
-4. **Phase 4**: Add `OptimizationStrategy` protocol and Surrogate strategy
-5. **Phase 5**: Deprecate single-strategy parameter in favor of pipeline
-
-### Usage Examples
-
-```python
-# Basic (backward compatible)
-hgle = HGLESampler(sampler, ansatz, cost_op)
-
-# Single strategy (backward compatible)
-hgle = HGLESampler(sampler, ansatz, cost_op, strategy=CachedCompression())
-
-# Multi-strategy pipeline
-pipeline = StrategyPipeline(
-    circuit=[LayerCollapseStrategy(fix_fraction=0.3)],
-    sampling=[WarmstartStrategy(reuse_fraction=0.5)],
-    compression=[CachedCompression(cache_threshold=0.1)],
-)
-hgle = HGLESampler(sampler, ansatz, cost_op, pipeline=pipeline)
-
-# Full pipeline with surrogate
-pipeline = StrategyPipeline(
-    circuit=[LayerCollapseStrategy()],
-    sampling=[WarmstartStrategy()],
-    compression=[AdaptiveRankCompression(), CachedCompression()],
-    optimization=[SurrogateStrategy()],
-)
-hgle = HGLESampler(sampler, ansatz, cost_op, pipeline=pipeline)
-
-# Convenience: common combinations
-pipeline = StrategyPipeline.fast()  # LayerCollapse + Cached
-pipeline = StrategyPipeline.accurate()  # AdaptiveRank + Warmstart
-pipeline = StrategyPipeline.balanced()  # All strategies, conservative settings
-```
-
-## File Structure
+## File Structure (Additive)
 
 ```
 qiskit_addon_hgle/
 ├── strategies/
-│   ├── __init__.py
-│   ├── base.py              # StrategyLayer, StrategyMetadata, protocols
-│   ├── pipeline.py          # StrategyPipeline
-│   ├── compression/
-│   │   ├── __init__.py
-│   │   ├── leverage.py      # LeverageCompression (existing)
-│   │   ├── adaptive_rank.py # AdaptiveRankCompression (existing)
-│   │   └── cached.py        # CachedCompression (existing)
-│   ├── circuit/
-│   │   ├── __init__.py
-│   │   ├── layer_collapse.py
-│   │   └── symmetry.py
-│   ├── sampling/
-│   │   ├── __init__.py
-│   │   ├── warmstart.py
-│   │   └── adaptive_shots.py
-│   └── optimization/
-│       ├── __init__.py
-│       ├── surrogate.py
-│       └── bfgs_probe.py
+│   ├── __init__.py           # Add new exports
+│   ├── base.py               # UNCHANGED
+│   ├── leverage.py           # UNCHANGED  
+│   ├── adaptive_rank.py      # UNCHANGED
+│   ├── cached.py             # UNCHANGED
+│   │
+│   ├── configs.py            # NEW: Strategy config dataclasses
+│   ├── _pipeline.py          # NEW: Internal pipeline (private)
+│   ├── _warmstart.py         # NEW: Warmstart handler (private)
+│   ├── _layer_collapse.py    # NEW: Layer collapse handler (private)
+│   ├── _surrogate.py         # NEW: Surrogate handler (private)
+│   └── _adaptive_shots.py    # NEW: Adaptive shots handler (private)
 ```
+
+## Migration Path (Zero Breaking Changes)
+
+| Phase | Changes | Breaking? |
+|-------|---------|-----------|
+| **1** | Add strategy config dataclasses to `HGLEConfig` | ❌ No |
+| **2** | Add internal `_StrategyPipeline` class | ❌ No |
+| **3** | Add `_build_pipeline()` to `HGLESampler` | ❌ No |
+| **4** | Add `_evaluate_with_pipeline()` path | ❌ No |
+| **5** | Implement individual strategy handlers | ❌ No |
+
+**All existing code continues to work unchanged.**
 
 ---
 
@@ -734,8 +391,8 @@ class WarmstartConfig:
 ```
 
 **Integration Points**:
-- `prepare_sampling()`: Compute importance weights, decide reuse ratio
-- `process_samples()`: Merge fresh and cached samples with weights
+- `_WarmstartHandler.prepare()`: Compute importance weights, decide reuse ratio
+- `_WarmstartHandler.process()`: Merge fresh and cached samples with weights
 - State: `_sample_cache`, `_param_history`
 
 **Complexity**: Low - operates only on sample reweighting
@@ -806,7 +463,7 @@ class AdaptiveShotsConfig:
 ```
 
 **Integration Points**:
-- `prepare_sampling()`: Compute probe importance, allocate shots
+- `_AdaptiveShotsHandler.allocate()`: Compute probe importance, allocate shots
 - Modifies `n_samples` per probe dynamically
 - Works with trust-region probe generation
 
@@ -844,11 +501,11 @@ class SurrogateConfig:
 ```
 
 **Integration Points**:
-- `should_evaluate()`: GP-based screening decision
-- `update()`: Add observation to GP training set
-- `predict()`: Return surrogate prediction when skipping
+- `_SurrogateHandler.should_evaluate()`: GP-based screening decision
+- `_SurrogateHandler.update()`: Add observation to GP training set
+- `_SurrogateHandler.predict()`: Return surrogate prediction when skipping
 
-**Dependencies**: scikit-learn (GaussianProcessRegressor) or custom GP
+**Dependencies**: scikit-learn (GaussianProcessRegressor) - optional extra
 
 **Complexity**: Higher - requires GP model maintenance
 
@@ -981,7 +638,6 @@ class SymmetryConfig:
 ```
 
 **Integration Points**:
-- `transform_circuit()`: Identity (symmetry doesn't change circuit)
 - Post-processing: orbit-averaged measurements
 - Variance reduction in energy estimation
 
@@ -1011,15 +667,15 @@ class SymmetryConfig:
 ```python
 @dataclass
 class LayerCollapseConfig:
-    fix_early_layers: bool = True        # Enable layer fixing
     n_layers_to_fix: int = 1             # Layers to fix
     use_universal_params: bool = True    # Use known optimal values
-    sensitivity_threshold: float = 0.1   # Fix if sensitivity below
-    use_interp_ansatz: bool = False      # Linear interpolation init
+    gamma_universal: float = 0.6155      # Universal γ for p=1
+    beta_universal: float = 0.3927       # Universal β for p=1
+    warmup_iterations: int = 5           # Full opt before fixing
 ```
 
 **Integration Points**:
-- `transform_circuit()`: Fix parameter values for early layers
+- `_LayerCollapseHandler.transform_params()`: Fix parameter values for early layers
 - Reduced-dimension optimization wrapper
 - Parameter expansion for final circuit
 
@@ -1084,10 +740,9 @@ Based on impact and complexity:
 
 This design provides:
 
-1. **Clear separation** - Strategies operate at distinct pipeline stages
-2. **Composition** - Multiple strategies can be combined via `StrategyPipeline`
-3. **Compatibility checking** - Validates strategy combinations at construction
-4. **Backward compatibility** - Existing single-strategy API continues to work
-5. **Extensibility** - New strategies can be added to any layer
-6. **Preset combinations** - Factory methods for common use cases
-7. **Detailed implementation plans** - Each strategy has clear algorithm and integration points
+1. **Zero breaking changes** - All existing code continues to work
+2. **Config-based composition** - Enable strategies via `HGLEConfig` fields
+3. **Internal orchestration** - `_StrategyPipeline` hidden from users
+4. **Qiskit addon compliant** - Follows `OperatorBudget` pattern from OBP/SQD
+5. **Additive file structure** - New files are private (`_*.py`)
+6. **Detailed implementation plans** - Each strategy has clear algorithm and integration points
