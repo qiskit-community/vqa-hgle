@@ -14,7 +14,7 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 
 ## Benchmarks
 
-### 1. benchmark_strategies.py
+### 1. benchmark_basic_comparison.py
 
 **Objective**: Basic comparison of individual strategies vs baseline.
 
@@ -29,7 +29,7 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 
 ---
 
-### 2. benchmark_strategies_v2.py
+### 2. benchmark_strategy_mechanisms.py
 
 **Objective**: Detailed validation of strategy mechanisms.
 
@@ -131,8 +131,8 @@ Eval 6-20:  Mix of quantum and predicted
 
 ```bash
 # From repository root
-PYTHONPATH=. python experiments/benchmark_strategies.py
-PYTHONPATH=. python experiments/benchmark_strategies_v2.py
+PYTHONPATH=. python experiments/benchmark_basic_comparison.py
+PYTHONPATH=. python experiments/benchmark_strategy_mechanisms.py
 PYTHONPATH=. python experiments/benchmark_surrogate.py
 ```
 
