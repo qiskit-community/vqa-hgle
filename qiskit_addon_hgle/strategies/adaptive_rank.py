@@ -6,6 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..compression import CompressionResult
+from ..linalg import safe_svd
 
 
 @dataclass
@@ -71,7 +72,7 @@ class AdaptiveRankCompression:
         max_r = min(self.max_rank, min(m, d) - 1)
         max_r = max(max_r, self.min_rank)
 
-        U, S, Vt = np.linalg.svd(A, full_matrices=False)
+        U, S, Vt = safe_svd(A, full_matrices=False)
 
         c_norm = np.linalg.norm(coefficients)
         if c_norm < 1e-10:

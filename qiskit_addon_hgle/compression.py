@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from qiskit_addon_hgle.linalg import safe_svd
+
 
 @dataclass(frozen=True)
 class CompressionResult:
@@ -74,7 +76,7 @@ def compress_feature_matrix(
         rank = max(1, int(rank_fraction * d))
     rank = max(1, min(rank, min(m, d) - 1))
 
-    U, S, Vt = np.linalg.svd(A, full_matrices=False)
+    U, S, Vt = safe_svd(A, full_matrices=False)
 
     U_r = U[:, :rank]
     V_r = Vt[:rank, :]
@@ -152,7 +154,7 @@ def hgle_energy_estimate(
         S_matrix[j, t] = 1.0 / np.sqrt(m * pt[t])
     A_tilde = S_matrix @ A
 
-    _, _, Vt_tilde = np.linalg.svd(A_tilde, full_matrices=False)
+    _, _, Vt_tilde = safe_svd(A_tilde, full_matrices=False)
     r_actual = min(r_eff, Vt_tilde.shape[0])
     V_r_hat = Vt_tilde[:r_actual].T
 
@@ -179,7 +181,7 @@ def _compute_leverage_scores_with_basis(
     Returns:
         Tuple of (leverage_scores, U_r).
     """
-    U, _, _ = np.linalg.svd(A, full_matrices=False)
+    U, _, _ = safe_svd(A, full_matrices=False)
     U_r = U[:, :rank]
     leverage_scores = np.sum(U_r**2, axis=1)
     return leverage_scores, U_r
@@ -214,7 +216,7 @@ def compute_leverage_scores(
     rank = rank or min(m, d)
     rank = min(rank, min(m, d))
 
-    U, _, _ = np.linalg.svd(A, full_matrices=False)
+    U, _, _ = safe_svd(A, full_matrices=False)
     U_r = U[:, :rank]
 
     return np.sum(U_r**2, axis=1)
@@ -239,8 +241,8 @@ def compute_effective_rank(A: NDArray[np.float64]) -> float:
         return 0.0
 
     try:
-        _, S, _ = np.linalg.svd(A, full_matrices=False)
-    except np.linalg.LinAlgError:
+        _, S, _ = safe_svd(A, full_matrices=False)
+    except (np.linalg.LinAlgError, RuntimeError):
         return float(d)
 
     sv_squared = S**2

@@ -27,6 +27,7 @@ Example:
 """
 
 from .adaptive import AdaptiveConfig, AdaptiveHGLE
+from .linalg import get_svd_backend, is_gpu_available, safe_svd
 from .compression import (
     CompressionResult,
     compress_feature_matrix,
@@ -79,6 +80,10 @@ from .transpilation import (
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 
 __all__ = [
+    # Linear Algebra Utilities (GPU-accelerated SVD)
+    "safe_svd",
+    "get_svd_backend",
+    "is_gpu_available",
     # Layer 1: Pure Functions - Compression
     "compress_feature_matrix",
     "compute_leverage_scores",

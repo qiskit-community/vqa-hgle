@@ -11,6 +11,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from qiskit_addon_hgle.linalg import safe_svd
+
 
 @dataclass(frozen=True)
 class HESDiagnostics:
@@ -132,8 +134,8 @@ def compute_scs(
         return 0.0
 
     try:
-        _, S, _ = np.linalg.svd(A, full_matrices=False)
-    except np.linalg.LinAlgError:
+        _, S, _ = safe_svd(A, full_matrices=False)
+    except (np.linalg.LinAlgError, RuntimeError):
         return 0.0
 
     sv_squared = S**2
@@ -238,9 +240,9 @@ def compute_sss(
         return 1.0
 
     try:
-        _, _, Vt_ref = np.linalg.svd(A, full_matrices=False)
+        _, _, Vt_ref = safe_svd(A, full_matrices=False)
         V_r = Vt_ref[:rank, :].T
-    except np.linalg.LinAlgError:
+    except (np.linalg.LinAlgError, RuntimeError):
         return 0.0
 
     rng = np.random.default_rng(seed)
@@ -251,14 +253,14 @@ def compute_sss(
         A_boot = A[idx, :]
 
         try:
-            _, _, Vt_boot = np.linalg.svd(A_boot, full_matrices=False)
+            _, _, Vt_boot = safe_svd(A_boot, full_matrices=False)
             V_r_boot = Vt_boot[:rank, :].T
 
             P_V = V_r @ V_r.T
             P_V_boot = V_r_boot @ V_r_boot.T
             dist = np.linalg.norm(P_V - P_V_boot, "fro") / np.sqrt(2 * rank)
             distances.append(dist)
-        except np.linalg.LinAlgError:
+        except (np.linalg.LinAlgError, RuntimeError):
             continue
 
     if len(distances) == 0:
