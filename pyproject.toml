@@ -90,6 +90,20 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
+filterwarnings = [
+    # Ignore Qiskit 2.1 deprecation warnings for ansatz classes (external)
+    "ignore:The class.*NLocal.*is deprecated:DeprecationWarning",
+    "ignore:The class.*BlueprintCircuit.*is deprecated:DeprecationWarning",
+    "ignore:The class.*EfficientSU2.*is deprecated:DeprecationWarning",
+    "ignore:The class.*RealAmplitudes.*is deprecated:DeprecationWarning",
+    "ignore:The class.*TwoLocal.*is deprecated:DeprecationWarning",
+    # Ignore scipy sparse efficiency warnings (internal to scipy)
+    "ignore:splu converted its input to CSC format:scipy.sparse.SparseEfficiencyWarning",
+    "ignore:spsolve is more efficient when sparse b:scipy.sparse.SparseEfficiencyWarning",
+    "ignore:Changing the sparsity structure of a csr_matrix:scipy.sparse.SparseEfficiencyWarning",
+    # Ignore IBM Runtime plugin deprecation (external)
+    "ignore:.*IBMFractionalTranslationPlugin is deprecated:DeprecationWarning",
+]
 
 [tool.uv.sources]
 qopt-best-practices = { git = "https://github.com/qiskit-community/qopt-best-practices.git" }
