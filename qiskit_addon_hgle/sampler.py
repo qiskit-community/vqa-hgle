@@ -348,12 +348,30 @@ class HGLESampler:
                 counts, self._edges, self._coefficients
             )
 
-        counts_array = np.array(list(counts.values()))
+        counts_array = np.array(list(counts.values()), dtype=np.int64)
+
+        # Warmstart: merge fresh samples with cached samples if enabled
+        if context.get("warmstart_enabled") and context.get("should_reuse"):
+            A_merged, energies_merged, weights = self._pipeline.merge_warmstart_samples(
+                A, energies, counts_array, params, tau=self._config.tau
+            )
+        else:
+            # No warmstart merging - use fresh samples with uniform weights
+            A_merged = A
+            energies_merged = energies
+            weights = counts_array.astype(np.float64)
+            weights = weights / np.sum(weights)
+
+        # Cache current samples for next iteration's warmstart
+        if self._config.warmstart is not None:
+            self._pipeline.cache_samples_for_warmstart(
+                params, counts, A, energies
+            )
 
         # Compression (delegates to user's strategy via pipeline)
         compression = self._pipeline.compress(
-            A,
-            energies,
+            A_merged,
+            energies_merged,
             self._coefficients,
             rank=self._config.rank,
             rank_fraction=self._config.rank_fraction,
@@ -362,7 +380,7 @@ class HGLESampler:
         diagnostics = None
         if self._config.track_diagnostics:
             diagnostics = compute_hes(
-                A,
+                A,  # Use original features for diagnostics
                 energies,
                 counts_array,
                 self._coefficients,

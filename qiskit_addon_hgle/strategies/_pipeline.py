@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 
 from ..compression import CompressionResult
 from .base import CompressionStrategy
+from ._warmstart import _WarmstartHandler
 
 if TYPE_CHECKING:
     from ..sampler import HGLEConfig, HGLEEvaluation
@@ -54,8 +55,10 @@ class _StrategyPipeline:
         self._prev_params: NDArray[np.float64] | None = None
         self._history: list[HGLEEvaluation] = []
 
-        # Warmstart state
-        self._sample_cache: list[dict[str, Any]] = []
+        # Initialize warmstart handler if enabled
+        self._warmstart: _WarmstartHandler | None = None
+        if config.warmstart is not None:
+            self._warmstart = _WarmstartHandler(config.warmstart)
 
         # Surrogate state (placeholder for future implementation)
         self._surrogate_observations: list[tuple[NDArray[np.float64], float]] = []
@@ -208,30 +211,42 @@ class _StrategyPipeline:
         self,
         params: NDArray[np.float64],
         prev_params: NDArray[np.float64],
+        tau: float = 1.0,
     ) -> dict[str, Any]:
         """Prepare warmstart context for sample reuse.
 
         Args:
             params: Current parameters.
             prev_params: Previous iteration parameters.
+            tau: Boltzmann temperature for importance weighting.
 
         Returns:
-            Context dict with warmstart information.
+            Context dict with warmstart information including whether
+            to reuse samples and the importance weights.
         """
-        config = self._config.warmstart
-        if config is None:
+        if self._warmstart is None:
             return {}
 
-        # Compute parameter difference for importance weighting
+        config = self._config.warmstart
         param_diff = np.linalg.norm(params - prev_params)
 
-        # Placeholder: actual importance weight computation will be
-        # implemented when warmstart handler is fully built out
-        return {
+        # Check if we should reuse cached samples
+        should_reuse = self._warmstart.should_reuse(params, tau)
+
+        context: dict[str, Any] = {
             "warmstart_enabled": True,
             "param_diff": param_diff,
             "reuse_fraction": config.reuse_fraction,
+            "should_reuse": should_reuse,
         }
+
+        if should_reuse:
+            _, effective_sample_size = self._warmstart.compute_importance_weights(
+                params, tau
+            )
+            context["effective_sample_size"] = effective_sample_size
+
+        return context
 
     def _allocate_adaptive_shots(
         self,
@@ -255,6 +270,86 @@ class _StrategyPipeline:
             "adaptive_shots_enabled": True,
             "min_shots": config.min_shots_per_probe,
         }
+
+    def cache_samples_for_warmstart(
+        self,
+        params: NDArray[np.float64],
+        counts: dict[str, int],
+        features: NDArray[np.float64],
+        energies: NDArray[np.float64],
+    ) -> None:
+        """Cache samples for warmstart reuse in next iteration.
+
+        Args:
+            params: Parameters used to generate samples.
+            counts: Measurement counts {bitstring: count}.
+            features: Feature matrix.
+            energies: Energy array.
+        """
+        if self._warmstart is not None:
+            self._warmstart.cache_samples(params, counts, features, energies)
+
+    def get_warmstart_reweighted_samples(
+        self,
+        new_params: NDArray[np.float64],
+        tau: float = 1.0,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]] | None:
+        """Get cached samples with importance weights for reuse.
+
+        Args:
+            new_params: New parameter values.
+            tau: Boltzmann temperature.
+
+        Returns:
+            Tuple of (features, energies, weights) if cache exists, None otherwise.
+        """
+        if self._warmstart is None or not self._warmstart.has_cache:
+            return None
+
+        if not self._warmstart.should_reuse(new_params, tau):
+            return None
+
+        return self._warmstart.get_reweighted_samples(new_params, tau)
+
+    def merge_warmstart_samples(
+        self,
+        fresh_features: NDArray[np.float64],
+        fresh_energies: NDArray[np.float64],
+        fresh_counts: NDArray[np.int64],
+        new_params: NDArray[np.float64],
+        tau: float = 1.0,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+        """Merge fresh samples with cached warmstart samples.
+
+        Args:
+            fresh_features: Feature matrix from fresh circuit run.
+            fresh_energies: Energies from fresh samples.
+            fresh_counts: Counts for fresh samples.
+            new_params: New parameter values.
+            tau: Boltzmann temperature.
+
+        Returns:
+            Tuple of (merged_features, merged_energies, merged_weights).
+            If no warmstart or reuse not recommended, returns fresh samples
+            with uniform weights.
+        """
+        cached = self.get_warmstart_reweighted_samples(new_params, tau)
+
+        if cached is None:
+            # No warmstart reuse - return fresh samples with uniform weights
+            weights = fresh_counts.astype(np.float64)
+            weights = weights / np.sum(weights)
+            return fresh_features, fresh_energies, weights
+
+        cached_features, cached_energies, cached_weights = cached
+        return self._warmstart.merge_samples(
+            fresh_features,
+            fresh_energies,
+            fresh_counts,
+            cached_features,
+            cached_energies,
+            cached_weights,
+        )
 
     @property
     def iteration(self) -> int:
