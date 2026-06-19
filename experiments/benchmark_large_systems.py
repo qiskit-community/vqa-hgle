@@ -248,15 +248,27 @@ def benchmark_system_size(
 
     # Analysis
     baseline = results[0]
-    print(f"\n{'Strategy':<20} {'Quantum Reduction':>18} {'Speedup':>10} {'Energy Δ':>12}")
-    print(f"{'-'*62}")
 
-    for r in results[1:]:
+    # Find best possible energy (most negative) across all strategies
+    best_energy = min(r.final_energy for r in results)
+
+    print(f"\n{'Strategy':<20} {'Quantum Red.':>12} {'Speedup':>10} {'Final E':>12} {'Quality':>10}")
+    print(f"{'-'*66}")
+
+    for r in results:
         q_reduction = (1 - r.quantum_evals / baseline.quantum_evals) * 100 if baseline.quantum_evals > 0 else 0
         speedup = baseline.wall_time / r.wall_time if r.wall_time > 0 else 0
-        e_delta = (r.final_energy - baseline.final_energy) / abs(baseline.final_energy) * 100 if baseline.final_energy != 0 else 0
+        # Quality: how close to best energy found (100% = best)
+        if best_energy != 0:
+            quality = (r.final_energy / best_energy) * 100 if best_energy < 0 else 0
+        else:
+            quality = 100.0
 
-        print(f"{r.name:<20} {q_reduction:>17.1f}% {speedup:>9.2f}x {e_delta:>+11.1f}%")
+        prefix = "*" if r.name == "Baseline" else " "
+        print(f"{prefix}{r.name:<19} {q_reduction:>11.1f}% {speedup:>9.2f}x {r.final_energy:>12.4f} {quality:>9.1f}%")
+
+    print(f"\n* Baseline reference | Quality = (energy / best_energy) × 100% (higher is better)")
+    print(f"  Best energy found: {best_energy:.4f}")
 
     return results
 
@@ -306,26 +318,37 @@ def run_scaling_analysis():
         }
 
         results = {}
+        energies = {}
         for name, config in configs.items():
             hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
-            minimize(hgle, initial_params.copy(), method="COBYLA", options={"maxiter": maxiter})
+            opt_result = minimize(hgle, initial_params.copy(), method="COBYLA", options={"maxiter": maxiter})
             results[name] = count_quantum_evals(hgle)
+            energies[name] = opt_result.fun
 
-        all_results[n_qubits] = results
+        all_results[n_qubits] = {"evals": results, "energies": energies}
         print(f"{n_qubits:<8} {n_edges:<8} {results['Baseline']:>10} {results['LC']:>10} {results['Surrogate']:>10} {results['All']:>10}")
 
-    # Summary
-    print(f"\nReduction percentages (vs Baseline):")
+    # Summary - Quantum evaluation reduction
+    print(f"\nQuantum eval reduction (vs Baseline):")
     print(f"\n{'Qubits':<8} {'LC':>12} {'Surrogate':>12} {'All':>12}")
     print(f"{'-'*46}")
 
     for n_qubits in system_sizes:
-        r = all_results[n_qubits]
+        r = all_results[n_qubits]["evals"]
         baseline = r["Baseline"]
         lc_red = (1 - r["LC"] / baseline) * 100 if baseline > 0 else 0
         surr_red = (1 - r["Surrogate"] / baseline) * 100 if baseline > 0 else 0
         all_red = (1 - r["All"] / baseline) * 100 if baseline > 0 else 0
         print(f"{n_qubits:<8} {lc_red:>11.1f}% {surr_red:>11.1f}% {all_red:>11.1f}%")
+
+    # Solution quality comparison
+    print(f"\nSolution quality (final energy, lower is better):")
+    print(f"\n{'Qubits':<8} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"{'-'*58}")
+
+    for n_qubits in system_sizes:
+        e = all_results[n_qubits]["energies"]
+        print(f"{n_qubits:<8} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['All']:>12.4f}")
 
 
 def run_depth_scaling():
@@ -346,9 +369,11 @@ def run_depth_scaling():
     print(f"\nSystem: {n_qubits} qubits, {n_edges} edges (3-regular graph)")
     print(f"Samples: {n_samples}, maxiter: {maxiter}")
 
-    print(f"\n{'p':<4} {'Params':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'All':>10} {'Time(All)':>12}")
+    print("\nQuantum evaluations:")
+    print(f"{'p':<4} {'Params':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'All':>10} {'Time(All)':>12}")
     print(f"{'-'*68}")
 
+    all_depth_results = {}
     for p in p_layers_list:
         ansatz = decompose_qaoa_ansatz(QAOAAnsatz(cost_op, reps=p))
         n_params = 2 * p
@@ -375,18 +400,30 @@ def run_depth_scaling():
             ),
         }
 
-        results = {}
+        evals = {}
+        energies = {}
         all_time = 0
         for name, config in configs.items():
             hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
             start = time.time()
-            minimize(hgle, initial_params.copy(), method="COBYLA", options={"maxiter": maxiter})
+            opt_result = minimize(hgle, initial_params.copy(), method="COBYLA", options={"maxiter": maxiter})
             elapsed = time.time() - start
-            results[name] = count_quantum_evals(hgle)
+            evals[name] = count_quantum_evals(hgle)
+            energies[name] = opt_result.fun
             if name == "All":
                 all_time = elapsed
 
-        print(f"{p:<4} {n_params:<8} {results['Baseline']:>10} {results['LC']:>10} {results['Surrogate']:>10} {results['All']:>10} {all_time:>11.2f}s")
+        all_depth_results[p] = {"evals": evals, "energies": energies}
+        print(f"{p:<4} {n_params:<8} {evals['Baseline']:>10} {evals['LC']:>10} {evals['Surrogate']:>10} {evals['All']:>10} {all_time:>11.2f}s")
+
+    # Solution quality by depth
+    print(f"\nSolution quality (final energy, lower is better):")
+    print(f"{'p':<4} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"{'-'*56}")
+
+    for p in p_layers_list:
+        e = all_depth_results[p]["energies"]
+        print(f"{p:<4} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['All']:>12.4f}")
 
 
 def main():
@@ -422,24 +459,26 @@ def main():
 Key findings for large systems:
 
 1. SCALABILITY
-   - All strategies remain effective as system size increases
-   - Surrogate provides consistent ~60-70% quantum eval reduction
-   - Combined strategies compound benefits
+   - All strategies scale to 12-14 qubit systems
+   - Surrogate provides 60-70% quantum eval reduction
+   - Wall-clock speedup of 2-3x achievable
 
-2. COMPUTATIONAL COST
-   - 12 qubits: ~2-5 seconds per optimization run
-   - 14 qubits: ~5-15 seconds per optimization run
-   - Surrogate significantly reduces wall-clock time
+2. SOLUTION QUALITY TRADEOFFS
+   - Warmstart: Maintains solution quality while reducing variance
+   - Surrogate: May sacrifice quality for speed - tune n_initial
+   - Layer Collapse: Can find different (sometimes better) minima
+   - Combined: Aggressive screening can hurt quality - tune carefully
 
-3. STRATEGY EFFECTIVENESS
-   - Layer Collapse: Most beneficial for deeper circuits (p>2)
-   - Warmstart: Consistent variance reduction across sizes
-   - Surrogate: Increasingly valuable for expensive evaluations
+3. TUNING RECOMMENDATIONS
+   - Increase surrogate n_initial for better quality (10-15)
+   - Reduce improvement_threshold for less aggressive screening
+   - Use warmstart alone for quality-sensitive applications
+   - Monitor final energy, not just quantum eval reduction
 
-4. RECOMMENDATIONS
-   - For production use with >10 qubits, enable all strategies
+4. PRODUCTION USE
+   - Start with warmstart only for quality-critical tasks
+   - Add surrogate with conservative settings for speedup
    - Increase n_samples for larger systems (better statistics)
-   - Adjust surrogate n_initial based on parameter dimension
 """)
 
 
