@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from qiskit_addon_hgle.compression import CompressionResult
+from qiskit_addon_hgle.linalg import _HAS_TORCH
 from qiskit_addon_hgle.strategies import (
     AdaptiveRankCompression,
     CachedCompression,
@@ -228,3 +229,91 @@ class TestCachedCompression:
 
         assert result.energy == 0.0
         assert result.rank == 0
+
+
+class TestStrategiesWithBackends:
+    """Tests to verify strategies work with different SVD backends."""
+
+    @pytest.mark.skipif(not _HAS_TORCH, reason="PyTorch not installed")
+    def test_leverage_compression_large_matrix(self):
+        """Test LeverageCompression with large matrix (uses torch backend)."""
+        np.random.seed(42)
+        strategy = LeverageCompression()
+        # Large matrix to trigger torch backend (>100k elements)
+        A = np.random.randn(500, 300)
+        energies = np.random.randn(500)
+        coefficients = np.random.randn(300)
+
+        result = strategy.compress(A, energies, coefficients, rank=20)
+
+        assert isinstance(result, CompressionResult)
+        assert result.rank == 20
+        assert 0 <= result.kappa_r <= 1
+        assert len(result.leverage_scores) == 500
+
+    @pytest.mark.skipif(not _HAS_TORCH, reason="PyTorch not installed")
+    def test_adaptive_rank_large_matrix(self):
+        """Test AdaptiveRankCompression with large matrix (uses torch backend)."""
+        np.random.seed(42)
+        strategy = AdaptiveRankCompression(kappa_threshold=0.3, max_rank=30)
+        # Large matrix to trigger torch backend
+        A = np.random.randn(500, 300)
+        energies = np.random.randn(500)
+        coefficients = np.random.randn(300)
+
+        result = strategy.compress(A, energies, coefficients)
+
+        assert isinstance(result, CompressionResult)
+        assert result.rank >= strategy.min_rank
+        assert result.rank <= strategy.max_rank
+
+    @pytest.mark.skipif(not _HAS_TORCH, reason="PyTorch not installed")
+    def test_cached_compression_large_matrix(self):
+        """Test CachedCompression with large matrix (uses torch backend)."""
+        np.random.seed(42)
+        strategy = CachedCompression()
+        # Large matrix to trigger torch backend
+        A = np.random.randn(500, 300)
+        energies = np.random.randn(500)
+        coefficients = np.random.randn(300)
+
+        result = strategy.compress(A, energies, coefficients, rank=20)
+
+        assert isinstance(result, CompressionResult)
+        assert result.rank == 20
+        assert strategy.cache_size == 1
+
+    def test_strategies_results_consistent(self):
+        """Test that all strategies produce consistent results on same input."""
+        np.random.seed(42)
+        A = np.random.randn(100, 50)
+        energies = np.random.randn(100)
+        coefficients = np.random.randn(50)
+        rank = 10
+
+        leverage = LeverageCompression()
+        cached = CachedCompression()
+
+        result_leverage = leverage.compress(A, energies, coefficients, rank=rank)
+        result_cached = cached.compress(A, energies, coefficients, rank=rank)
+
+        # Both should produce same results (same algorithm, same input)
+        assert np.isclose(result_leverage.energy, result_cached.energy)
+        assert np.isclose(result_leverage.kappa_r, result_cached.kappa_r)
+        assert result_leverage.rank == result_cached.rank
+
+    def test_strategies_deterministic(self):
+        """Test that strategies produce deterministic results."""
+        np.random.seed(42)
+        A = np.random.randn(100, 50)
+        energies = np.random.randn(100)
+        coefficients = np.random.randn(50)
+
+        strategy = LeverageCompression()
+
+        result1 = strategy.compress(A, energies, coefficients, rank=10)
+        result2 = strategy.compress(A, energies, coefficients, rank=10)
+
+        assert result1.energy == result2.energy
+        assert result1.kappa_r == result2.kappa_r
+        assert np.allclose(result1.leverage_scores, result2.leverage_scores)
