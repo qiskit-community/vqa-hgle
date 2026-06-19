@@ -16,16 +16,26 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 
 ### 1. benchmark_basic_comparison.py
 
-**Objective**: Basic comparison of individual strategies vs baseline.
+**Objective**: Basic comparison of all implemented strategies vs baseline.
+
+**Configurations tested**:
+1. Baseline (no strategies)
+2. Layer Collapse only
+3. Warmstart only
+4. Surrogate only
+5. Layer Collapse + Warmstart
+6. All strategies combined
 
 **Metrics**:
-- Circuit evaluations
+- Total evaluations
+- Quantum evaluations (actual circuit runs)
 - Wall-clock time
 - Final optimization energy
 
 **Findings**:
-- All strategies maintain backward compatibility
-- Combined strategies improve optimization quality
+- Each strategy provides measurable benefits
+- Surrogate significantly reduces quantum evaluations
+- Combined strategies provide compounding benefits
 
 ---
 

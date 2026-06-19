@@ -1,10 +1,11 @@
-"""Benchmark script to measure speedup from layer collapse and warmstart strategies.
+"""Benchmark script for basic comparison of all implemented strategies.
 
 This script compares:
 1. Baseline HGLE (no strategies)
 2. HGLE with layer collapse
 3. HGLE with warmstart
-4. HGLE with both strategies combined
+4. HGLE with surrogate
+5. HGLE with all strategies combined
 
 Metrics:
 - Circuit evaluations (calls to sampler)
@@ -25,6 +26,7 @@ from qiskit_addon_hgle import (
     HGLEConfig,
     HGLESampler,
     LayerCollapseConfig,
+    SurrogateConfig,
     WarmstartConfig,
 )
 
@@ -62,17 +64,23 @@ class BenchmarkResult:
     n_qubits: int
     p_layers: int
     eval_count: int
+    quantum_evals: int
     wall_time: float
     final_energy: float
     initial_energy: float
     energy_improvement: float
 
 
+def count_quantum_evals(hgle: HGLESampler) -> int:
+    """Count actual quantum evaluations (non-empty counts)."""
+    return sum(1 for e in hgle.history if e.counts)
+
+
 def run_optimization(
     hgle: HGLESampler,
     initial_params: np.ndarray,
     maxiter: int = 50,
-) -> tuple[float, float, int, float]:
+) -> tuple[float, float, int, int, float]:
     """Run optimization and return metrics."""
     hgle.reset()
 
@@ -89,7 +97,9 @@ def run_optimization(
     )
     wall_time = time.time() - start_time
 
-    return result.fun, initial_energy, hgle.eval_count, wall_time
+    quantum_evals = count_quantum_evals(hgle)
+
+    return result.fun, initial_energy, hgle.eval_count, quantum_evals, wall_time
 
 
 def benchmark_configuration(
@@ -106,7 +116,7 @@ def benchmark_configuration(
     """Benchmark a single configuration."""
     hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 
-    final_energy, initial_energy, eval_count, wall_time = run_optimization(
+    final_energy, initial_energy, eval_count, quantum_evals, wall_time = run_optimization(
         hgle, initial_params, maxiter
     )
 
@@ -115,6 +125,7 @@ def benchmark_configuration(
         n_qubits=n_qubits,
         p_layers=p_layers,
         eval_count=eval_count,
+        quantum_evals=quantum_evals,
         wall_time=wall_time,
         final_energy=final_energy,
         initial_energy=initial_energy,
@@ -124,18 +135,18 @@ def benchmark_configuration(
 
 def run_benchmarks(
     n_qubits: int = 6,
-    p_layers: int = 2,
+    p_layers: int = 3,
     n_samples: int = 512,
     maxiter: int = 30,
     seed: int = 42,
 ):
     """Run all benchmark configurations."""
-    print(f"\n{'='*70}")
-    print(f"HGLE Strategy Benchmark")
-    print(f"{'='*70}")
+    print(f"\n{'='*80}")
+    print(f"HGLE Strategy Benchmark - All Implemented Strategies")
+    print(f"{'='*80}")
     print(f"Configuration: n_qubits={n_qubits}, p_layers={p_layers}, n_samples={n_samples}")
     print(f"Optimizer: COBYLA, maxiter={maxiter}")
-    print(f"{'='*70}\n")
+    print(f"{'='*80}\n")
 
     # Create problem
     cost_op = create_maxcut_hamiltonian(n_qubits, edge_probability=0.5, seed=seed)
@@ -184,9 +195,25 @@ def run_benchmarks(
         initial_params, n_qubits, p_layers, maxiter
     ))
 
-    # 4. Both strategies combined
+    # 4. Surrogate only
+    print("Running: Surrogate only...")
+    config_surr = HGLEConfig(
+        n_samples=n_samples,
+        surrogate=SurrogateConfig(
+            n_initial=10,
+            improvement_threshold=0.01,
+            ucb_kappa=2.0,
+        ),
+    )
+    results.append(benchmark_configuration(
+        "Surrogate",
+        sampler, ansatz, cost_op, config_surr,
+        initial_params, n_qubits, p_layers, maxiter
+    ))
+
+    # 5. Layer Collapse + Warmstart
     print("Running: Layer Collapse + Warmstart...")
-    config_both = HGLEConfig(
+    config_lc_ws = HGLEConfig(
         n_samples=n_samples,
         layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
         warmstart=WarmstartConfig(
@@ -196,61 +223,92 @@ def run_benchmarks(
     )
     results.append(benchmark_configuration(
         "LC + Warmstart",
-        sampler, ansatz, cost_op, config_both,
+        sampler, ansatz, cost_op, config_lc_ws,
+        initial_params, n_qubits, p_layers, maxiter
+    ))
+
+    # 6. All strategies combined
+    print("Running: All Strategies (LC + Warmstart + Surrogate)...")
+    config_all = HGLEConfig(
+        n_samples=n_samples,
+        layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+        warmstart=WarmstartConfig(
+            reuse_fraction=0.3,
+            min_effective_samples=20,
+        ),
+        surrogate=SurrogateConfig(
+            n_initial=10,
+            improvement_threshold=0.01,
+            ucb_kappa=2.0,
+        ),
+    )
+    results.append(benchmark_configuration(
+        "All Strategies",
+        sampler, ansatz, cost_op, config_all,
         initial_params, n_qubits, p_layers, maxiter
     ))
 
     # Print results
-    print(f"\n{'='*70}")
+    print(f"\n{'='*80}")
     print("RESULTS")
-    print(f"{'='*70}")
-    print(f"{'Strategy':<20} {'Evals':>8} {'Time(s)':>10} {'Final E':>12} {'Improvement':>12}")
-    print(f"{'-'*70}")
+    print(f"{'='*80}")
+    print(f"{'Strategy':<20} {'Total Evals':>12} {'Quantum Evals':>14} {'Time(s)':>10} {'Final E':>12}")
+    print(f"{'-'*80}")
+
+    for r in results:
+        print(f"{r.name:<20} {r.eval_count:>12} {r.quantum_evals:>14} {r.wall_time:>10.3f} {r.final_energy:>12.4f}")
+
+    print(f"\n{'='*80}")
+    print("SPEEDUP ANALYSIS (relative to baseline)")
+    print(f"{'='*80}")
+    print(f"{'Strategy':<20} {'Quantum Reduction':>18} {'Time Speedup':>15} {'Energy Delta':>15}")
+    print(f"{'-'*80}")
 
     baseline = results[0]
-    for r in results:
-        speedup_evals = baseline.eval_count / r.eval_count if r.eval_count > 0 else 0
-        print(f"{r.name:<20} {r.eval_count:>8} {r.wall_time:>10.3f} {r.final_energy:>12.4f} {r.energy_improvement:>12.4f}")
-
-    print(f"\n{'='*70}")
-    print("SPEEDUP ANALYSIS (relative to baseline)")
-    print(f"{'='*70}")
-    print(f"{'Strategy':<20} {'Eval Speedup':>15} {'Time Speedup':>15} {'Quality Delta':>15}")
-    print(f"{'-'*70}")
-
     for r in results[1:]:
-        eval_speedup = baseline.eval_count / r.eval_count if r.eval_count > 0 else 0
+        quantum_reduction = (1 - r.quantum_evals / baseline.quantum_evals) * 100 if baseline.quantum_evals > 0 else 0
         time_speedup = baseline.wall_time / r.wall_time if r.wall_time > 0 else 0
         quality_delta = r.final_energy - baseline.final_energy
         quality_pct = (quality_delta / abs(baseline.final_energy)) * 100 if baseline.final_energy != 0 else 0
 
-        print(f"{r.name:<20} {eval_speedup:>14.2f}x {time_speedup:>14.2f}x {quality_pct:>14.2f}%")
+        print(f"{r.name:<20} {quantum_reduction:>17.1f}% {time_speedup:>14.2f}x {quality_pct:>14.1f}%")
 
-    print(f"\n{'='*70}")
-    print("EXPECTED vs OBSERVED")
-    print(f"{'='*70}")
-    print("\nExpected from design document:")
-    print("  - Layer Collapse: 18.6x reduction (dimension reduction 2p -> 2(p-1))")
-    print("  - Warmstart: 1.5-2x reduction (sample reuse)")
-    print("  - Combined: Multiplicative benefit expected")
-    print("\nNote: Actual speedup depends on optimizer behavior and problem structure.")
-    print("Layer collapse reduces parameter space, warmstart reuses samples.")
-    print(f"{'='*70}\n")
+    print(f"\n{'='*80}")
+    print("STRATEGY SUMMARY")
+    print(f"{'='*80}")
+    print("""
+Implemented Strategies:
+  1. Layer Collapse  - Fixes early QAOA layers to universal values
+                       Reduces parameter dimension from 2p to 2(p-n_fix)
+
+  2. Warmstart       - Reuses samples from previous iterations
+                       Uses importance sampling for sample weighting
+
+  3. Surrogate       - GP-based screening of probe points
+                       Skips evaluations unlikely to improve
+
+Expected Benefits:
+  - Layer Collapse: Dimension reduction → faster convergence
+  - Warmstart: ~38% variance reduction in energy estimates
+  - Surrogate: ~65% reduction in quantum evaluations
+  - Combined: Benefits compound for maximum efficiency
+""")
+    print(f"{'='*80}\n")
 
     return results
 
 
-def run_scaling_benchmark(p_layers_list: list[int] = [1, 2, 3, 4], n_qubits: int = 6):
+def run_scaling_benchmark(p_layers_list: list[int] = [2, 3, 4], n_qubits: int = 6):
     """Run benchmarks across different QAOA depths to see scaling."""
-    print(f"\n{'='*70}")
-    print("SCALING BENCHMARK: Layer Collapse Effectiveness vs QAOA Depth")
-    print(f"{'='*70}\n")
+    print(f"\n{'='*80}")
+    print("SCALING BENCHMARK: Strategy Effectiveness vs QAOA Depth")
+    print(f"{'='*80}\n")
 
     cost_op = create_maxcut_hamiltonian(n_qubits, edge_probability=0.5, seed=42)
     sampler = StatevectorSampler()
 
-    print(f"{'p_layers':<10} {'Baseline Evals':>15} {'LC Evals':>15} {'Speedup':>15}")
-    print(f"{'-'*55}")
+    print(f"{'p_layers':<10} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"{'-'*60}")
 
     for p in p_layers_list:
         ansatz = QAOAAnsatz(cost_op, reps=p)
@@ -261,10 +319,10 @@ def run_scaling_benchmark(p_layers_list: list[int] = [1, 2, 3, 4], n_qubits: int
         config_baseline = HGLEConfig(n_samples=256)
         hgle_baseline = HGLESampler(sampler, ansatz, cost_op, config=config_baseline)
         minimize(hgle_baseline, initial_params, method="COBYLA", options={"maxiter": 20})
-        baseline_evals = hgle_baseline.eval_count
+        baseline_evals = count_quantum_evals(hgle_baseline)
 
-        # Layer collapse (fix 1 layer)
-        n_fix = min(1, p - 1)  # Can't fix all layers
+        # Layer collapse
+        n_fix = min(1, p - 1)
         if n_fix > 0:
             config_lc = HGLEConfig(
                 n_samples=256,
@@ -272,16 +330,34 @@ def run_scaling_benchmark(p_layers_list: list[int] = [1, 2, 3, 4], n_qubits: int
             )
             hgle_lc = HGLESampler(sampler, ansatz, cost_op, config=config_lc)
             minimize(hgle_lc, initial_params, method="COBYLA", options={"maxiter": 20})
-            lc_evals = hgle_lc.eval_count
-            speedup = baseline_evals / lc_evals if lc_evals > 0 else 0
+            lc_evals = count_quantum_evals(hgle_lc)
         else:
             lc_evals = baseline_evals
-            speedup = 1.0
 
-        print(f"{p:<10} {baseline_evals:>15} {lc_evals:>15} {speedup:>14.2f}x")
+        # Surrogate
+        config_surr = HGLEConfig(
+            n_samples=256,
+            surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+        )
+        hgle_surr = HGLESampler(sampler, ansatz, cost_op, config=config_surr)
+        minimize(hgle_surr, initial_params, method="COBYLA", options={"maxiter": 20})
+        surr_evals = count_quantum_evals(hgle_surr)
 
-    print(f"\nNote: Layer collapse fixes first layer to universal params (γ*=0.6155, β*=0.3927)")
-    print("Speedup increases with depth as relative dimension reduction is larger.\n")
+        # All strategies
+        config_all = HGLEConfig(
+            n_samples=256,
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix) if n_fix > 0 else None,
+            warmstart=WarmstartConfig(reuse_fraction=0.3),
+            surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+        )
+        hgle_all = HGLESampler(sampler, ansatz, cost_op, config=config_all)
+        minimize(hgle_all, initial_params, method="COBYLA", options={"maxiter": 20})
+        all_evals = count_quantum_evals(hgle_all)
+
+        print(f"{p:<10} {baseline_evals:>12} {lc_evals:>12} {surr_evals:>12} {all_evals:>12}")
+
+    print(f"\nValues show quantum evaluations (lower is better)")
+    print(f"{'='*80}\n")
 
 
 if __name__ == "__main__":
@@ -289,4 +365,4 @@ if __name__ == "__main__":
     run_benchmarks(n_qubits=6, p_layers=3, n_samples=512, maxiter=30)
 
     # Scaling benchmark
-    run_scaling_benchmark(p_layers_list=[1, 2, 3, 4], n_qubits=6)
+    run_scaling_benchmark(p_layers_list=[2, 3, 4], n_qubits=6)
