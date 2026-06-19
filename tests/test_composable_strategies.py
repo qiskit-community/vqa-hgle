@@ -77,23 +77,32 @@ class TestStrategyConfigs:
     def test_surrogate_config_defaults(self):
         """Test SurrogateConfig has correct defaults."""
         config = SurrogateConfig()
-        assert config.screening_ratio == 0.7
         assert config.n_initial == 10
         assert config.kernel_lengthscale == 1.0
+        assert config.kernel_variance == 1.0
+        assert config.noise_variance == 0.1
         assert config.ucb_kappa == 2.0
+        assert config.max_training_points == 100
+        assert config.improvement_threshold == 0.01
 
     def test_surrogate_config_custom(self):
         """Test SurrogateConfig accepts custom values."""
         config = SurrogateConfig(
-            screening_ratio=0.5,
             n_initial=20,
             kernel_lengthscale=2.0,
+            kernel_variance=0.5,
+            noise_variance=0.2,
             ucb_kappa=1.5,
+            max_training_points=50,
+            improvement_threshold=0.05,
         )
-        assert config.screening_ratio == 0.5
         assert config.n_initial == 20
         assert config.kernel_lengthscale == 2.0
+        assert config.kernel_variance == 0.5
+        assert config.noise_variance == 0.2
         assert config.ucb_kappa == 1.5
+        assert config.max_training_points == 50
+        assert config.improvement_threshold == 0.05
 
     def test_adaptive_shots_config_defaults(self):
         """Test AdaptiveShotsConfig has correct defaults."""

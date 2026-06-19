@@ -324,11 +324,28 @@ class HGLESampler:
             params, iteration, self._prev_params
         )
 
-        # Check surrogate screening
-        if not self._pipeline.should_evaluate(params, iteration, self._history):
-            # Surrogate decided to skip - return cached/predicted result
-            # This is a placeholder for full surrogate implementation
-            pass
+        # Check surrogate screening - may skip quantum evaluation
+        if not self._pipeline.should_evaluate(transformed_params, iteration, self._history):
+            # Surrogate decided to skip - return predicted result
+            predicted_energy = self._pipeline.get_surrogate_prediction(transformed_params)
+            if predicted_energy is not None:
+                # Create a minimal evaluation with surrogate prediction
+                # No compression details or diagnostics available
+                evaluation = HGLEEvaluation(
+                    energy=predicted_energy,
+                    compression=CompressionResult(
+                        energy=predicted_energy,
+                        kappa_r=0.0,
+                        rank=0,
+                        singular_values=np.array([]),
+                        leverage_scores=np.array([]),
+                    ),
+                    diagnostics=None,
+                    counts={},
+                )
+                self._history.append(evaluation)
+                self._prev_params = params.copy()
+                return evaluation
 
         # Execute circuit and collect samples
         job = self._sampler.run(
@@ -398,8 +415,8 @@ class HGLESampler:
         self._history.append(evaluation)
         self._prev_params = params.copy()
 
-        # Update pipeline history
-        self._pipeline.update_history(evaluation)
+        # Update pipeline history with actual evaluation
+        self._pipeline.update_history(evaluation, params=transformed_params)
 
         return evaluation
 

@@ -54,17 +54,29 @@ class SurrogateConfig:
     Uses a GP surrogate model to pre-screen probe directions, skipping
     expensive quantum evaluations for unpromising parameter points.
 
+    The surrogate predicts energy at candidate points and uses an acquisition
+    function (Upper Confidence Bound) to decide which points are worth
+    evaluating on the quantum computer.
+
+    Requires scikit-learn to be installed (optional dependency).
+
     Attributes:
-        screening_ratio: Fraction of probes to actually evaluate (0.0 to 1.0).
         n_initial: Number of initial evaluations before screening starts.
         kernel_lengthscale: RBF kernel lengthscale parameter.
+        kernel_variance: Signal variance for RBF kernel.
+        noise_variance: Observation noise variance.
         ucb_kappa: Upper confidence bound exploration coefficient.
+        max_training_points: Maximum number of points in GP training set.
+        improvement_threshold: Minimum predicted improvement to evaluate.
     """
 
-    screening_ratio: float = 0.7
     n_initial: int = 10
     kernel_lengthscale: float = 1.0
+    kernel_variance: float = 1.0
+    noise_variance: float = 0.1
     ucb_kappa: float = 2.0
+    max_training_points: int = 100
+    improvement_threshold: float = 0.01
 
 
 @dataclass

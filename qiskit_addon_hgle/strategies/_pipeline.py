@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 
 from ..compression import CompressionResult
 from .base import CompressionStrategy
+from ._surrogate import _SurrogateHandler
 from ._warmstart import _WarmstartHandler
 
 if TYPE_CHECKING:
@@ -60,8 +61,10 @@ class _StrategyPipeline:
         if config.warmstart is not None:
             self._warmstart = _WarmstartHandler(config.warmstart)
 
-        # Surrogate state (placeholder for future implementation)
-        self._surrogate_observations: list[tuple[NDArray[np.float64], float]] = []
+        # Initialize surrogate handler if enabled
+        self._surrogate: _SurrogateHandler | None = None
+        if config.surrogate is not None:
+            self._surrogate = _SurrogateHandler(config.surrogate)
 
     def prepare_evaluation(
         self,
@@ -124,16 +127,10 @@ class _StrategyPipeline:
         Returns:
             True if evaluation should proceed, False to skip.
         """
-        if self._config.surrogate is None:
+        if self._surrogate is None:
             return True
 
-        # Always evaluate during initial phase
-        if iteration <= self._config.surrogate.n_initial:
-            return True
-
-        # Placeholder: Future implementation will use GP prediction here
-        # For now, always evaluate
-        return True
+        return self._surrogate.should_evaluate(params)
 
     def compress(
         self,
@@ -155,19 +152,24 @@ class _StrategyPipeline:
         """
         return self._compression.compress(A, energies, coefficients, **kwargs)
 
-    def update_history(self, evaluation: HGLEEvaluation) -> None:
+    def update_history(
+        self,
+        evaluation: HGLEEvaluation,
+        params: NDArray[np.float64] | None = None,
+    ) -> None:
         """Update internal history after an evaluation.
 
         Args:
             evaluation: The evaluation result to record.
+            params: Parameters used for this evaluation (for surrogate training).
         """
         self._history.append(evaluation)
 
-        # Update surrogate observations if enabled
-        if self._config.surrogate is not None and self._prev_params is not None:
-            self._surrogate_observations.append(
-                (self._prev_params.copy(), evaluation.energy)
-            )
+        # Update surrogate with new observation
+        if self._surrogate is not None:
+            obs_params = params if params is not None else self._prev_params
+            if obs_params is not None:
+                self._surrogate.add_observation(obs_params, evaluation.energy)
 
     def _apply_layer_collapse(
         self,
@@ -350,6 +352,38 @@ class _StrategyPipeline:
             cached_energies,
             cached_weights,
         )
+
+    def get_surrogate_prediction(
+        self,
+        params: NDArray[np.float64],
+    ) -> float | None:
+        """Get surrogate's predicted energy for a point.
+
+        Used when skipping quantum evaluation to return a predicted value.
+
+        Args:
+            params: Parameter values.
+
+        Returns:
+            Predicted energy, or None if surrogate not available.
+        """
+        if self._surrogate is None:
+            return None
+        return self._surrogate.get_predicted_energy(params)
+
+    @property
+    def surrogate_n_observations(self) -> int:
+        """Number of observations in surrogate training set."""
+        if self._surrogate is None:
+            return 0
+        return self._surrogate.n_observations
+
+    @property
+    def surrogate_is_ready(self) -> bool:
+        """Whether surrogate has enough data for predictions."""
+        if self._surrogate is None:
+            return False
+        return self._surrogate.is_ready
 
     @property
     def iteration(self) -> int:
