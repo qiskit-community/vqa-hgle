@@ -140,10 +140,10 @@ Eval 6-20:  Mix of quantum and predicted
 ## Running Benchmarks
 
 ```bash
-# From repository root
-PYTHONPATH=. python experiments/benchmark_basic_comparison.py
-PYTHONPATH=. python experiments/benchmark_strategy_mechanisms.py
-PYTHONPATH=. python experiments/benchmark_surrogate.py
+# From repository root (uses uv for package management)
+uv run python experiments/benchmark_basic_comparison.py
+uv run python experiments/benchmark_strategy_mechanisms.py
+uv run python experiments/benchmark_surrogate.py
 ```
 
 ## Summary of Findings
