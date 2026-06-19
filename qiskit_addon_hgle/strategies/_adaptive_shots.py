@@ -10,16 +10,16 @@ of the public API.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
 import numpy as np
 from numpy.typing import NDArray
 
+from ._base_handler import EvaluationContext, StrategyHandler
+from ._registry import register_handler
 from .configs import AdaptiveShotsConfig
 
 
-@dataclass
-class _AdaptiveShotsHandler:
+@register_handler(AdaptiveShotsConfig)
+class _AdaptiveShotsHandler(StrategyHandler[AdaptiveShotsConfig]):
     """Handler for adaptive shot allocation strategy.
 
     This handler computes importance weights for samples based on their
@@ -35,19 +35,52 @@ class _AdaptiveShotsHandler:
     - α is the importance_exponent (controls energy-based weighting)
     - d_i is the distance from current best parameters (if available)
     - σ is controlled by distance_decay
-
-    Attributes:
-        config: AdaptiveShotsConfig with weighting parameters.
     """
 
-    config: AdaptiveShotsConfig
-    _best_params: NDArray[np.float64] | None = field(default=None, repr=False)
-    _best_energy: float = field(default=float("inf"), repr=False)
-    _energy_history: list[float] = field(default_factory=list, repr=False)
+    def __init__(self, config: AdaptiveShotsConfig) -> None:
+        """Initialize adaptive shots handler.
+
+        Args:
+            config: AdaptiveShotsConfig with weighting parameters.
+        """
+        super().__init__(config)
+        self._best_params: NDArray[np.float64] | None = None
+        self._best_energy: float = float("inf")
+        self._energy_history: list[float] = []
+
+    def compute_weights(self, ctx: EvaluationContext) -> NDArray[np.float64] | None:
+        """Compute adaptive importance weights for samples.
+
+        Args:
+            ctx: Context with features, energies, and counts.
+
+        Returns:
+            Normalized importance weights.
+        """
+        if ctx.energies is None or ctx.counts is None:
+            return None
+
+        return self.compute_importance_weights(
+            ctx.features,
+            ctx.energies,
+            ctx.counts,
+            ctx.transformed_params,
+        )
+
+    def on_evaluation_complete(
+        self, ctx: EvaluationContext, energy: float
+    ) -> None:
+        """Update best tracking after evaluation.
+
+        Args:
+            ctx: Final evaluation context.
+            energy: Compressed energy estimate.
+        """
+        self.update_best(ctx.transformed_params, energy)
 
     def compute_importance_weights(
         self,
-        features: NDArray[np.float64],
+        features: NDArray[np.float64] | None,
         energies: NDArray[np.float64],
         counts: NDArray[np.int64],
         current_params: NDArray[np.float64] | None = None,
@@ -87,7 +120,7 @@ class _AdaptiveShotsHandler:
             # Decay factor based on how far we are from best known point
             # Closer to best = higher weights for distinguishing samples
             distance_factor = np.exp(
-                -(param_distance ** 2) / (2 * self.config.distance_decay ** 2)
+                -(param_distance**2) / (2 * self.config.distance_decay**2)
             )
             # Boost weights when close to optimum (precision matters more)
             weights = weights * (1 + distance_factor)

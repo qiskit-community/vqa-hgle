@@ -431,13 +431,9 @@ class HGLESampler:
         self._prev_params = params.copy()
 
         # Update pipeline history with actual evaluation
+        # This calls on_evaluation_complete hooks which handle caching (warmstart)
+        # and history updates (adaptive shots, surrogate)
         self._pipeline.update_history(evaluation, params=transformed_params)
-
-        # Update adaptive shots history for importance tracking
-        if self._config.adaptive_shots is not None:
-            self._pipeline.update_adaptive_shots_history(
-                transformed_params, compression.energy
-            )
 
         return evaluation
 

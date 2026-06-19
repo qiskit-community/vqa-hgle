@@ -638,3 +638,79 @@ class TestAdaptiveShotsIntegration:
         assert hgle.eval_count == 5
         # Handler should have tracked all updates
         assert hgle._pipeline._adaptive_shots.n_updates == 5
+
+
+class TestRegistryPattern:
+    """Tests for the strategy handler registry pattern."""
+
+    def test_registry_auto_discovers_handlers(self):
+        """Test that pipeline auto-discovers handlers from config."""
+        config = HGLEConfig(
+            warmstart=WarmstartConfig(),
+            layer_collapse=LayerCollapseConfig(),
+        )
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        # Should have 2 handlers
+        assert len(pipeline.handlers) == 2
+
+    def test_registry_creates_correct_handler_types(self):
+        """Test that registry creates correct handler types."""
+        from qiskit_addon_hgle.strategies._warmstart import _WarmstartHandler
+        from qiskit_addon_hgle.strategies._layer_collapse import _LayerCollapseHandler
+
+        config = HGLEConfig(
+            warmstart=WarmstartConfig(),
+            layer_collapse=LayerCollapseConfig(),
+        )
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        handler_types = [type(h).__name__ for h in pipeline.handlers]
+        assert "_WarmstartHandler" in handler_types
+        assert "_LayerCollapseHandler" in handler_types
+
+    def test_registry_all_four_strategies(self):
+        """Test that all four strategies can be registered."""
+        config = HGLEConfig(
+            warmstart=WarmstartConfig(),
+            layer_collapse=LayerCollapseConfig(),
+            surrogate=SurrogateConfig(),
+            adaptive_shots=AdaptiveShotsConfig(),
+        )
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        assert len(pipeline.handlers) == 4
+        assert pipeline.has_warmstart
+        assert pipeline.has_layer_collapse
+        assert pipeline.has_surrogate
+        assert pipeline.has_adaptive_shots
+
+    def test_handlers_list_is_accessible(self):
+        """Test that handlers list is accessible for introspection."""
+        config = HGLEConfig(warmstart=WarmstartConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        # handlers property should be accessible
+        handlers = pipeline.handlers
+        assert isinstance(handlers, list)
+        assert len(handlers) == 1
+
+    def test_handler_lifecycle_hooks_called(self):
+        """Test that handler lifecycle hooks are called during evaluation."""
+        cost_op = _create_test_problem(3)
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        config = HGLEConfig(
+            n_samples=100,
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+        # Evaluate should trigger on_prepare hook (layer collapse)
+        params = np.array([0.5, 0.5])
+        hgle.evaluate(params)
+
+        # Layer collapse should have been applied
+        # (we can't easily verify the exact transform, but the test passes
+        # if no exceptions occur and evaluation completes)

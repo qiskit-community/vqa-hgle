@@ -13,12 +13,13 @@ Requires scikit-learn to be installed (optional dependency).
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 
+from ._base_handler import EvaluationContext, StrategyHandler
+from ._registry import register_handler
 from .configs import SurrogateConfig
 
 # Check for scikit-learn availability
@@ -30,9 +31,6 @@ try:
 except ImportError:
     _HAS_SKLEARN = False
     GaussianProcessRegressor = None
-
-if TYPE_CHECKING:
-    pass
 
 
 @dataclass
@@ -50,8 +48,8 @@ class SurrogatePrediction:
     acquisition: float
 
 
-@dataclass
-class _SurrogateHandler:
+@register_handler(SurrogateConfig)
+class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
     """Handler for GP-based surrogate screening strategy.
 
     This handler maintains a Gaussian Process surrogate model that learns
@@ -67,20 +65,21 @@ class _SurrogateHandler:
     Points with high UCB (low predicted energy or high uncertainty) are
     evaluated; points with low UCB are skipped and the surrogate prediction
     is used instead.
-
-    Attributes:
-        config: SurrogateConfig with GP parameters.
     """
 
-    config: SurrogateConfig
-    _X_train: list[NDArray[np.float64]] = field(default_factory=list, repr=False)
-    _y_train: list[float] = field(default_factory=list, repr=False)
-    _gp: GaussianProcessRegressor | None = field(default=None, repr=False)
-    _best_energy: float = field(default=float("inf"), repr=False)
-    _is_fitted: bool = field(default=False, repr=False)
+    def __init__(self, config: SurrogateConfig) -> None:
+        """Initialize surrogate handler.
 
-    def __post_init__(self) -> None:
-        """Initialize the GP model."""
+        Args:
+            config: SurrogateConfig with GP parameters.
+        """
+        super().__init__(config)
+        self._X_train: list[NDArray[np.float64]] = []
+        self._y_train: list[float] = []
+        self._gp: GaussianProcessRegressor | None = None
+        self._best_energy: float = float("inf")
+        self._is_fitted: bool = False
+
         if not _HAS_SKLEARN:
             warnings.warn(
                 "scikit-learn is not installed. Surrogate strategy will be disabled. "
@@ -92,13 +91,13 @@ class _SurrogateHandler:
 
         # Build kernel: variance * RBF + noise
         kernel = (
-            ConstantKernel(self.config.kernel_variance, constant_value_bounds="fixed")
+            ConstantKernel(config.kernel_variance, constant_value_bounds="fixed")
             * RBF(
-                length_scale=self.config.kernel_lengthscale,
+                length_scale=config.kernel_lengthscale,
                 length_scale_bounds="fixed",
             )
             + WhiteKernel(
-                noise_level=self.config.noise_variance,
+                noise_level=config.noise_variance,
                 noise_level_bounds="fixed",
             )
         )
@@ -109,6 +108,42 @@ class _SurrogateHandler:
             normalize_y=True,
             n_restarts_optimizer=0,  # Fixed hyperparameters
         )
+
+    def should_skip_evaluation(self, ctx: EvaluationContext) -> bool:
+        """Decide whether to skip quantum evaluation.
+
+        Uses the surrogate to predict if the point is promising enough
+        to warrant an expensive quantum evaluation.
+
+        Args:
+            ctx: Evaluation context with current parameters.
+
+        Returns:
+            True to skip evaluation, False to proceed.
+        """
+        return not self.should_evaluate(ctx.transformed_params)
+
+    def get_skip_result(self, ctx: EvaluationContext) -> float | None:
+        """Return predicted energy when skipping evaluation.
+
+        Args:
+            ctx: Evaluation context.
+
+        Returns:
+            Predicted energy from surrogate model.
+        """
+        return self.get_predicted_energy(ctx.transformed_params)
+
+    def on_evaluation_complete(
+        self, ctx: EvaluationContext, energy: float
+    ) -> None:
+        """Add observation to surrogate training set.
+
+        Args:
+            ctx: Final evaluation context.
+            energy: Compressed energy estimate.
+        """
+        self.add_observation(ctx.transformed_params, energy)
 
     @property
     def is_available(self) -> bool:

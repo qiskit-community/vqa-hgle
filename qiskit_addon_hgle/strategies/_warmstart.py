@@ -10,12 +10,13 @@ of the public API.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 
+from ._base_handler import EvaluationContext, StrategyHandler
+from ._registry import register_handler
 from .configs import WarmstartConfig
 
 
@@ -38,8 +39,8 @@ class CachedSamples:
     energies: NDArray[np.float64]
 
 
-@dataclass
-class _WarmstartHandler:
+@register_handler(WarmstartConfig)
+class _WarmstartHandler(StrategyHandler[WarmstartConfig]):
     """Handler for warmstart sample reuse strategy.
 
     This handler manages caching samples from previous iterations and
@@ -52,16 +53,70 @@ class _WarmstartHandler:
 
     where E_i is the energy contribution from sample i, and tau is the
     Boltzmann temperature. Weights are clipped to prevent extreme values.
-
-    Attributes:
-        config: WarmstartConfig with reuse parameters.
-        _cache: Most recent cached samples (or None if no cache).
-        _n_reuses: Number of times current cache has been reused.
     """
 
-    config: WarmstartConfig
-    _cache: CachedSamples | None = field(default=None, repr=False)
-    _n_reuses: int = field(default=0, repr=False)
+    def __init__(self, config: WarmstartConfig) -> None:
+        """Initialize warmstart handler.
+
+        Args:
+            config: WarmstartConfig with reuse parameters.
+        """
+        super().__init__(config)
+        self._cache: CachedSamples | None = None
+        self._n_reuses: int = 0
+
+    def on_samples_collected(self, ctx: EvaluationContext) -> EvaluationContext:
+        """Merge fresh samples with cached samples if available.
+
+        Args:
+            ctx: Context with fresh features, energies, counts.
+
+        Returns:
+            Context with merged samples if warmstart applies.
+        """
+        if ctx.features is None or ctx.energies is None or ctx.counts is None:
+            return ctx
+
+        # Check if we should merge with cached samples
+        if self._cache is not None and self.should_reuse(ctx.transformed_params, ctx.tau):
+            cached = self.get_reweighted_samples(ctx.transformed_params, ctx.tau)
+            if cached is not None:
+                cached_features, cached_energies, cached_weights = cached
+                merged_features, merged_energies, merged_weights = self.merge_samples(
+                    ctx.features,
+                    ctx.energies,
+                    ctx.counts,
+                    cached_features,
+                    cached_energies,
+                    cached_weights,
+                )
+                ctx.features = merged_features
+                ctx.energies = merged_energies
+                ctx.weights = merged_weights
+                ctx.extra["warmstart_merged"] = True
+                ctx.extra["warmstart_enabled"] = True
+                ctx.extra["should_reuse"] = True
+
+        return ctx
+
+    def on_evaluation_complete(
+        self, ctx: EvaluationContext, energy: float
+    ) -> None:
+        """Cache samples for next iteration.
+
+        Args:
+            ctx: Final evaluation context with samples.
+            energy: Compressed energy (not used here).
+        """
+        # Cache using the counts from extra if available (original counts before merge)
+        counts_dict = ctx.extra.get("original_counts")
+        if counts_dict and ctx.extra.get("original_features") is not None:
+            self.cache_samples(
+                ctx.transformed_params,
+                counts_dict,
+                ctx.extra["original_features"],
+                ctx.extra["original_energies"],
+            )
 
     def cache_samples(
         self,
@@ -260,6 +315,10 @@ class _WarmstartHandler:
         """Clear the sample cache."""
         self._cache = None
         self._n_reuses = 0
+
+    def clear(self) -> None:
+        """Reset handler state."""
+        self.clear_cache()
 
     @property
     def has_cache(self) -> bool:
