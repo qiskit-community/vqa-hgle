@@ -195,7 +195,7 @@ def benchmark_system_size(
         "Baseline": HGLEConfig(n_samples=n_samples),
         "Layer Collapse": HGLEConfig(
             n_samples=n_samples,
-            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1, use_universal_params=False),
         ),
         "Warmstart": HGLEConfig(
             n_samples=n_samples,
@@ -214,12 +214,12 @@ def benchmark_system_size(
         # cannot handle well. Use them separately for best results.
         "LC + Warmstart": HGLEConfig(
             n_samples=n_samples,
-            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1, use_universal_params=False),
             warmstart=WarmstartConfig(reuse_fraction=0.3, min_effective_samples=30),
         ),
         "LC + Surrogate": HGLEConfig(
             n_samples=n_samples,
-            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1, use_universal_params=False),
             surrogate=SurrogateConfig(
                 n_initial=10,
                 improvement_threshold=0.01,
@@ -288,8 +288,8 @@ def run_scaling_analysis():
 
     system_sizes = [8, 10, 12, 14]
     p_layers = 2
-    n_samples = 1024
-    maxiter = 20
+    n_samples = 2048
+    maxiter = 40
 
     print(f"\nConfiguration: p={p_layers}, samples={n_samples}, maxiter={maxiter}")
     print("\nQuantum evaluations by strategy:")
@@ -310,7 +310,7 @@ def run_scaling_analysis():
             "Baseline": HGLEConfig(n_samples=n_samples),
             "LC": HGLEConfig(
                 n_samples=n_samples,
-                layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+                layer_collapse=LayerCollapseConfig(n_layers_to_fix=1, use_universal_params=False),
             ),
             "Surrogate": HGLEConfig(
                 n_samples=n_samples,
@@ -318,7 +318,7 @@ def run_scaling_analysis():
             ),
             "LC+Surr": HGLEConfig(
                 n_samples=n_samples,
-                layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
+                layer_collapse=LayerCollapseConfig(n_layers_to_fix=1, use_universal_params=False),
                 surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
         }
@@ -365,8 +365,8 @@ def run_depth_scaling():
 
     n_qubits = 12
     p_layers_list = [2, 3, 4]
-    n_samples = 1024
-    maxiter = 20
+    n_samples = 2048
+    maxiter = 40
 
     cost_op = create_3regular_graph_hamiltonian(n_qubits, seed=42)
     n_edges = len(cost_op.paulis)
@@ -392,7 +392,7 @@ def run_depth_scaling():
             "Baseline": HGLEConfig(n_samples=n_samples),
             "LC": HGLEConfig(
                 n_samples=n_samples,
-                layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix) if n_fix > 0 else None,
+                layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix, use_universal_params=False) if n_fix > 0 else None,
             ),
             "Surrogate": HGLEConfig(
                 n_samples=n_samples,
@@ -400,7 +400,7 @@ def run_depth_scaling():
             ),
             "LC+Surr": HGLEConfig(
                 n_samples=n_samples,
-                layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix) if n_fix > 0 else None,
+                layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix, use_universal_params=False) if n_fix > 0 else None,
                 surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
         }
@@ -447,8 +447,9 @@ def main():
     print("\nUsing Aer simulator for efficient large-system simulation.\n")
 
     # Individual system benchmarks
-    benchmark_system_size(n_qubits=12, p_layers=2, n_samples=1024, maxiter=30)
-    benchmark_system_size(n_qubits=14, p_layers=2, n_samples=1024, maxiter=30)
+    # Note: Larger systems need more samples and iterations for reliable convergence
+    benchmark_system_size(n_qubits=12, p_layers=2, n_samples=2048, maxiter=50)
+    benchmark_system_size(n_qubits=14, p_layers=2, n_samples=2048, maxiter=50)
 
     # Scaling analysis
     run_scaling_analysis()
