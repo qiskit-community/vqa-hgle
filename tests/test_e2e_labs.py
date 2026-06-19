@@ -10,7 +10,7 @@ LABS problem while potentially offering computational benefits.
 
 import numpy as np
 import pytest
-from qiskit.circuit.library import EfficientSU2, RealAmplitudes
+from qiskit.circuit.library import efficient_su2, real_amplitudes
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from scipy.optimize import minimize
 
@@ -55,7 +55,7 @@ class TestLABSDirectVQE:
         # Get optimal for comparison
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         estimator = StatevectorEstimator()
 
         # Direct VQE objective function
@@ -96,7 +96,7 @@ class TestLABSDirectVQE:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         estimator = StatevectorEstimator()
 
         eval_count = 0
@@ -137,7 +137,7 @@ class TestLABSWithHGLE:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -178,7 +178,7 @@ class TestLABSWithHGLE:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -216,7 +216,7 @@ class TestLABSComparison:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
         estimator = StatevectorEstimator()
 
@@ -279,7 +279,7 @@ class TestLABSComparison:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = RealAmplitudes(n, reps=2, entanglement="linear")
+        ansatz = real_amplitudes(n, reps=2, entanglement="linear")
         sampler = StatevectorSampler()
         estimator = StatevectorEstimator()
 
@@ -331,7 +331,7 @@ class TestAdaptiveHGLELABS:
 
         opt_energy, _, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
 
         adaptive = AdaptiveHGLE(sampler, ansatz, H)
@@ -367,7 +367,7 @@ class TestLABSSolutionQuality:
 
         opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
 
-        ansatz = EfficientSU2(n, reps=3)  # More expressive ansatz
+        ansatz = efficient_su2(n, reps=3)  # More expressive ansatz
         sampler = StatevectorSampler()
 
         # Try multiple random starts - LABS is a hard optimization problem

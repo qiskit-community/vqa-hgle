@@ -10,7 +10,7 @@ Tests cover:
 
 import numpy as np
 import pytest
-from qiskit.circuit.library import EfficientSU2
+from qiskit.circuit.library import efficient_su2
 from qiskit.primitives import StatevectorSampler
 from scipy.optimize import minimize
 
@@ -314,7 +314,7 @@ class TestLABSWithHGLE:
         H = labs_hamiltonian(n)
 
         # Use EfficientSU2 ansatz
-        ansatz = EfficientSU2(n, reps=1)
+        ansatz = efficient_su2(n, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -349,7 +349,7 @@ class TestLABSWithHGLE:
         n = 3
         H = maxcut_operator(edges, n_qubits=n)
 
-        ansatz = EfficientSU2(n, reps=1)
+        ansatz = efficient_su2(n, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -378,7 +378,7 @@ class TestLABSWithHGLE:
         best_energy, best_bitstring, _ = brute_force_labs(n)
 
         H = labs_hamiltonian(n)
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -409,7 +409,7 @@ class TestLABSWithHGLE:
         """Test that diagnostics are properly tracked for LABS."""
         n = 5
         H = labs_hamiltonian(n)
-        ansatz = EfficientSU2(n, reps=1)
+        ansatz = efficient_su2(n, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(

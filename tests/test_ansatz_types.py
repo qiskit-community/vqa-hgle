@@ -18,7 +18,7 @@ except ImportError:
     pytest = None
 
 from qiskit.circuit import QuantumCircuit
-from qiskit.circuit.library import EfficientSU2, RealAmplitudes, TwoLocal
+from qiskit.circuit.library import efficient_su2, real_amplitudes, n_local
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 from scipy.optimize import minimize
@@ -65,7 +65,7 @@ class TestEfficientSU2Ansatz:
         cost_op = create_ising_hamiltonian(n_qubits)
 
         # EfficientSU2: hardware-efficient ansatz with RY and RZ rotations
-        ansatz = EfficientSU2(n_qubits, reps=2)
+        ansatz = efficient_su2(n_qubits, reps=2)
 
         sampler = StatevectorSampler()
         hgle = HGLESampler(
@@ -96,7 +96,7 @@ class TestEfficientSU2Ansatz:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = EfficientSU2(n_qubits, reps=1)
+        ansatz = efficient_su2(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -129,7 +129,7 @@ class TestTwoLocalAnsatz:
         cost_op = create_ising_hamiltonian(n_qubits)
 
         # TwoLocal: customizable ansatz with rotation and entanglement layers
-        ansatz = TwoLocal(
+        ansatz = n_local(
             n_qubits,
             rotation_blocks=["ry", "rz"],
             entanglement_blocks="cx",
@@ -167,7 +167,7 @@ class TestTwoLocalAnsatz:
         entanglement_types = ["linear", "circular", "full"]
 
         for ent_type in entanglement_types:
-            ansatz = TwoLocal(
+            ansatz = n_local(
                 n_qubits,
                 rotation_blocks="ry",
                 entanglement_blocks="cz",
@@ -203,7 +203,7 @@ class TestRealAmplitudesAnsatz:
         cost_op = create_ising_hamiltonian(n_qubits)
 
         # RealAmplitudes: ansatz with only real amplitudes (RY rotations + CX)
-        ansatz = RealAmplitudes(n_qubits, reps=2)
+        ansatz = real_amplitudes(n_qubits, reps=2)
 
         sampler = StatevectorSampler()
         hgle = HGLESampler(
@@ -231,7 +231,7 @@ class TestRealAmplitudesAnsatz:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = RealAmplitudes(n_qubits, reps=2)
+        ansatz = real_amplitudes(n_qubits, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -261,7 +261,7 @@ class TestAdaptiveHGLEWithDifferentAnsatz:
         n_qubits = 4
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = EfficientSU2(n_qubits, reps=1)
+        ansatz = efficient_su2(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
@@ -284,7 +284,7 @@ class TestAdaptiveHGLEWithDifferentAnsatz:
         n_qubits = 4
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = TwoLocal(n_qubits, "ry", "cz", reps=1)
+        ansatz = n_local(n_qubits, "ry", "cz", reps=1)
         sampler = StatevectorSampler()
 
         adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
@@ -307,7 +307,7 @@ class TestHGLEClassWithDifferentAnsatz:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = EfficientSU2(n_qubits, reps=1)
+        ansatz = efficient_su2(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLE(sampler, ansatz, optimizer="cobyla")
@@ -326,7 +326,7 @@ class TestHGLEClassWithDifferentAnsatz:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = RealAmplitudes(n_qubits, reps=1)
+        ansatz = real_amplitudes(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLE(sampler, ansatz, optimizer="cobyla")
@@ -464,7 +464,7 @@ class TestMaxCutWithVQEAnsatz:
         print(f"Optimal cut: {optimal_cut}, bitstring: {optimal_bs}")
 
         cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-        ansatz = EfficientSU2(n_qubits, reps=2)
+        ansatz = efficient_su2(n_qubits, reps=2)
         sampler = StatevectorSampler()
 
         # Use multiple random starts to handle optimization landscape variability
@@ -519,7 +519,7 @@ class TestMaxCutWithVQEAnsatz:
         print(f"Optimal cut: {optimal_cut}, bitstring: {optimal_bs}")
 
         cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-        ansatz = RealAmplitudes(n_qubits, reps=2)
+        ansatz = real_amplitudes(n_qubits, reps=2)
         sampler = StatevectorSampler()
 
         adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
@@ -554,7 +554,7 @@ class TestEnergyConvergence:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = EfficientSU2(n_qubits, reps=1)
+        ansatz = efficient_su2(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -584,7 +584,7 @@ class TestEnergyConvergence:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = RealAmplitudes(n_qubits, reps=2)
+        ansatz = real_amplitudes(n_qubits, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -619,7 +619,7 @@ class TestEnergyConvergence:
         n_qubits = 4
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = TwoLocal(n_qubits, "ry", "cz", reps=1)
+        ansatz = n_local(n_qubits, "ry", "cz", reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -646,7 +646,7 @@ class TestEnergyConvergence:
         n_qubits = 3
         cost_op = create_ising_hamiltonian(n_qubits)
 
-        ansatz = EfficientSU2(n_qubits, reps=1)
+        ansatz = efficient_su2(n_qubits, reps=1)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -679,7 +679,7 @@ class TestEnergyConvergence:
         optimal_cut, _ = brute_force_maxcut(edges, n_qubits)
 
         cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-        ansatz = EfficientSU2(n_qubits, reps=2)
+        ansatz = efficient_su2(n_qubits, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -722,9 +722,9 @@ class TestAnsatzComparison:
         sampler = StatevectorSampler()
 
         ansatz_types = {
-            "EfficientSU2": EfficientSU2(n_qubits, reps=1),
-            "RealAmplitudes": RealAmplitudes(n_qubits, reps=1),
-            "TwoLocal_ry_cz": TwoLocal(n_qubits, "ry", "cz", reps=1),
+            "EfficientSU2": efficient_su2(n_qubits, reps=1),
+            "RealAmplitudes": real_amplitudes(n_qubits, reps=1),
+            "TwoLocal_ry_cz": n_local(n_qubits, "ry", "cz", reps=1),
         }
 
         results = {}
@@ -780,7 +780,7 @@ class TestAdaptiveVsStandardHGLE:
         n_qubits = 4
         cost_op = create_ising_hamiltonian(n_qubits, coupling=1.0)
         sampler = StatevectorSampler()
-        ansatz = EfficientSU2(n_qubits, reps=2)
+        ansatz = efficient_su2(n_qubits, reps=2)
 
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
@@ -827,7 +827,7 @@ class TestAdaptiveVsStandardHGLE:
         n_qubits = 4
         cost_op = create_ising_hamiltonian(n_qubits, coupling=0.5)
         sampler = StatevectorSampler()
-        ansatz = RealAmplitudes(n_qubits, reps=2, entanglement="linear")
+        ansatz = real_amplitudes(n_qubits, reps=2, entanglement="linear")
 
         np.random.seed(123)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
@@ -889,7 +889,7 @@ class TestAdaptiveVsStandardHGLE:
 
         sampler = StatevectorSampler()
         # Use EfficientSU2 which is faster than QAOAAnsatz with StatevectorSampler
-        ansatz = EfficientSU2(n_qubits, reps=2)
+        ansatz = efficient_su2(n_qubits, reps=2)
 
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)

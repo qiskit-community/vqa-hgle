@@ -11,7 +11,7 @@ Tests cover:
 
 import numpy as np
 import pytest
-from qiskit.circuit.library import QAOAAnsatz, EfficientSU2
+from qiskit.circuit.library import QAOAAnsatz, efficient_su2
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
 from scipy.optimize import minimize
@@ -415,7 +415,7 @@ class TestMarketSplitE2E:
         opt_imbalance, _, _, _ = brute_force_market_split(values)
 
         H = market_split_hamiltonian(values)
-        ansatz = EfficientSU2(n, reps=2)
+        ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(

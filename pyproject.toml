@@ -91,17 +91,14 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "-v --tb=short"
 filterwarnings = [
-    # Ignore Qiskit 2.1 deprecation warnings for ansatz classes (external)
+    # Qiskit internal deprecations (QAOAAnsatz uses NLocal internally, cannot fix)
     "ignore:The class.*NLocal.*is deprecated:DeprecationWarning",
     "ignore:The class.*BlueprintCircuit.*is deprecated:DeprecationWarning",
-    "ignore:The class.*EfficientSU2.*is deprecated:DeprecationWarning",
-    "ignore:The class.*RealAmplitudes.*is deprecated:DeprecationWarning",
-    "ignore:The class.*TwoLocal.*is deprecated:DeprecationWarning",
-    # Ignore scipy sparse efficiency warnings (internal to scipy)
+    # Ignore scipy sparse efficiency warnings (internal to scipy, cannot fix)
     "ignore:splu converted its input to CSC format:scipy.sparse.SparseEfficiencyWarning",
     "ignore:spsolve is more efficient when sparse b:scipy.sparse.SparseEfficiencyWarning",
     "ignore:Changing the sparsity structure of a csr_matrix:scipy.sparse.SparseEfficiencyWarning",
-    # Ignore IBM Runtime plugin deprecation (external)
+    # Ignore IBM Runtime plugin deprecation (external dependency)
     "ignore:.*IBMFractionalTranslationPlugin is deprecated:DeprecationWarning",
 ]
 
