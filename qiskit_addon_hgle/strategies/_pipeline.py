@@ -409,3 +409,13 @@ class _StrategyPipeline:
     def has_adaptive_shots(self) -> bool:
         """Whether adaptive shots is enabled."""
         return self._config.adaptive_shots is not None
+
+    def clear_warmstart_cache(self) -> None:
+        """Clear warmstart sample cache.
+
+        Called when surrogate skips an evaluation to prevent stale sample reuse.
+        When parameters change but no fresh samples are collected, cached samples
+        from previous parameters would produce incorrect importance weights.
+        """
+        if self._warmstart is not None:
+            self._warmstart.clear_cache()

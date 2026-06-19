@@ -209,10 +209,17 @@ def benchmark_system_size(
                 ucb_kappa=2.0,
             ),
         ),
-        "All Strategies": HGLEConfig(
+        # Note: Warmstart and Surrogate have interaction issues when combined.
+        # Surrogate skipping creates gaps in the sample history that warmstart
+        # cannot handle well. Use them separately for best results.
+        "LC + Warmstart": HGLEConfig(
             n_samples=n_samples,
             layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
             warmstart=WarmstartConfig(reuse_fraction=0.3, min_effective_samples=30),
+        ),
+        "LC + Surrogate": HGLEConfig(
+            n_samples=n_samples,
+            layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
             surrogate=SurrogateConfig(
                 n_initial=10,
                 improvement_threshold=0.01,
@@ -286,7 +293,7 @@ def run_scaling_analysis():
 
     print(f"\nConfiguration: p={p_layers}, samples={n_samples}, maxiter={maxiter}")
     print("\nQuantum evaluations by strategy:")
-    print(f"\n{'Qubits':<8} {'Edges':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'All':>10}")
+    print(f"\n{'Qubits':<8} {'Edges':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'LC+Surr':>10}")
     print(f"{'-'*58}")
 
     all_results = {}
@@ -307,13 +314,12 @@ def run_scaling_analysis():
             ),
             "Surrogate": HGLEConfig(
                 n_samples=n_samples,
-                surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+                surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
-            "All": HGLEConfig(
+            "LC+Surr": HGLEConfig(
                 n_samples=n_samples,
                 layer_collapse=LayerCollapseConfig(n_layers_to_fix=1),
-                warmstart=WarmstartConfig(reuse_fraction=0.3),
-                surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+                surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
         }
 
@@ -326,11 +332,11 @@ def run_scaling_analysis():
             energies[name] = opt_result.fun
 
         all_results[n_qubits] = {"evals": results, "energies": energies}
-        print(f"{n_qubits:<8} {n_edges:<8} {results['Baseline']:>10} {results['LC']:>10} {results['Surrogate']:>10} {results['All']:>10}")
+        print(f"{n_qubits:<8} {n_edges:<8} {results['Baseline']:>10} {results['LC']:>10} {results['Surrogate']:>10} {results['LC+Surr']:>10}")
 
     # Summary - Quantum evaluation reduction
     print(f"\nQuantum eval reduction (vs Baseline):")
-    print(f"\n{'Qubits':<8} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"\n{'Qubits':<8} {'LC':>12} {'Surrogate':>12} {'LC+Surr':>12}")
     print(f"{'-'*46}")
 
     for n_qubits in system_sizes:
@@ -338,17 +344,17 @@ def run_scaling_analysis():
         baseline = r["Baseline"]
         lc_red = (1 - r["LC"] / baseline) * 100 if baseline > 0 else 0
         surr_red = (1 - r["Surrogate"] / baseline) * 100 if baseline > 0 else 0
-        all_red = (1 - r["All"] / baseline) * 100 if baseline > 0 else 0
-        print(f"{n_qubits:<8} {lc_red:>11.1f}% {surr_red:>11.1f}% {all_red:>11.1f}%")
+        lc_surr_red = (1 - r["LC+Surr"] / baseline) * 100 if baseline > 0 else 0
+        print(f"{n_qubits:<8} {lc_red:>11.1f}% {surr_red:>11.1f}% {lc_surr_red:>11.1f}%")
 
     # Solution quality comparison
     print(f"\nSolution quality (final energy, lower is better):")
-    print(f"\n{'Qubits':<8} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"\n{'Qubits':<8} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'LC+Surr':>12}")
     print(f"{'-'*58}")
 
     for n_qubits in system_sizes:
         e = all_results[n_qubits]["energies"]
-        print(f"{n_qubits:<8} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['All']:>12.4f}")
+        print(f"{n_qubits:<8} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['LC+Surr']:>12.4f}")
 
 
 def run_depth_scaling():
@@ -370,7 +376,7 @@ def run_depth_scaling():
     print(f"Samples: {n_samples}, maxiter: {maxiter}")
 
     print("\nQuantum evaluations:")
-    print(f"{'p':<4} {'Params':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'All':>10} {'Time(All)':>12}")
+    print(f"{'p':<4} {'Params':<8} {'Baseline':>10} {'LC':>10} {'Surrogate':>10} {'LC+Surr':>10} {'Time':>12}")
     print(f"{'-'*68}")
 
     all_depth_results = {}
@@ -390,19 +396,18 @@ def run_depth_scaling():
             ),
             "Surrogate": HGLEConfig(
                 n_samples=n_samples,
-                surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+                surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
-            "All": HGLEConfig(
+            "LC+Surr": HGLEConfig(
                 n_samples=n_samples,
                 layer_collapse=LayerCollapseConfig(n_layers_to_fix=n_fix) if n_fix > 0 else None,
-                warmstart=WarmstartConfig(reuse_fraction=0.3),
-                surrogate=SurrogateConfig(n_initial=8, improvement_threshold=0.01),
+                surrogate=SurrogateConfig(n_initial=10, improvement_threshold=0.01),
             ),
         }
 
         evals = {}
         energies = {}
-        all_time = 0
+        lc_surr_time = 0
         for name, config in configs.items():
             hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
             start = time.time()
@@ -410,20 +415,20 @@ def run_depth_scaling():
             elapsed = time.time() - start
             evals[name] = count_quantum_evals(hgle)
             energies[name] = opt_result.fun
-            if name == "All":
-                all_time = elapsed
+            if name == "LC+Surr":
+                lc_surr_time = elapsed
 
         all_depth_results[p] = {"evals": evals, "energies": energies}
-        print(f"{p:<4} {n_params:<8} {evals['Baseline']:>10} {evals['LC']:>10} {evals['Surrogate']:>10} {evals['All']:>10} {all_time:>11.2f}s")
+        print(f"{p:<4} {n_params:<8} {evals['Baseline']:>10} {evals['LC']:>10} {evals['Surrogate']:>10} {evals['LC+Surr']:>10} {lc_surr_time:>11.2f}s")
 
     # Solution quality by depth
     print(f"\nSolution quality (final energy, lower is better):")
-    print(f"{'p':<4} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'All':>12}")
+    print(f"{'p':<4} {'Baseline':>12} {'LC':>12} {'Surrogate':>12} {'LC+Surr':>12}")
     print(f"{'-'*56}")
 
     for p in p_layers_list:
         e = all_depth_results[p]["energies"]
-        print(f"{p:<4} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['All']:>12.4f}")
+        print(f"{p:<4} {e['Baseline']:>12.4f} {e['LC']:>12.4f} {e['Surrogate']:>12.4f} {e['LC+Surr']:>12.4f}")
 
 
 def main():

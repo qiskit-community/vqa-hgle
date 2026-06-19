@@ -329,6 +329,11 @@ class HGLESampler:
             # Surrogate decided to skip - return predicted result
             predicted_energy = self._pipeline.get_surrogate_prediction(transformed_params)
             if predicted_energy is not None:
+                # Clear warmstart cache when surrogate skips to prevent stale sample reuse.
+                # When surrogate skips, parameters have changed but we have no fresh samples,
+                # so cached warmstart samples from previous parameters would be misleading.
+                self._pipeline.clear_warmstart_cache()
+
                 # Create a minimal evaluation with surrogate prediction
                 # No compression details or diagnostics available
                 evaluation = HGLEEvaluation(
@@ -368,9 +373,10 @@ class HGLESampler:
         counts_array = np.array(list(counts.values()), dtype=np.int64)
 
         # Warmstart: merge fresh samples with cached samples if enabled
+        # Use transformed_params since samples correspond to transformed parameters
         if context.get("warmstart_enabled") and context.get("should_reuse"):
             A_merged, energies_merged, weights = self._pipeline.merge_warmstart_samples(
-                A, energies, counts_array, params, tau=self._config.tau
+                A, energies, counts_array, transformed_params, tau=self._config.tau
             )
         else:
             # No warmstart merging - use fresh samples with uniform weights
@@ -380,9 +386,10 @@ class HGLESampler:
             weights = weights / np.sum(weights)
 
         # Cache current samples for next iteration's warmstart
+        # Use transformed_params since that's what was actually run on the circuit
         if self._config.warmstart is not None:
             self._pipeline.cache_samples_for_warmstart(
-                params, counts, A, energies
+                transformed_params, counts, A, energies
             )
 
         # Compression (delegates to user's strategy via pipeline)
