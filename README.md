@@ -197,6 +197,72 @@ Features when `qopt-best-practices` is installed:
 
 The module gracefully degrades to standard Qiskit transpilation when the optional package is not installed.
 
+## Composable Strategies
+
+HGLE supports composable strategies that can be combined to optimize different aspects of the evaluation pipeline:
+
+```python
+from qiskit_addon_hgle import (
+    HGLESampler,
+    HGLEConfig,
+    WarmstartConfig,
+    LayerCollapseConfig,
+    SurrogateConfig,
+    AdaptiveShotsConfig,
+)
+
+# Combine multiple strategies
+config = HGLEConfig(
+    n_samples=1024,
+    warmstart=WarmstartConfig(reuse_fraction=0.5),
+    layer_collapse=LayerCollapseConfig(n_collapse=1),
+    surrogate=SurrogateConfig(threshold=0.1),
+    adaptive_shots=AdaptiveShotsConfig(weight_by="energy_deviation"),
+)
+
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+```
+
+| Strategy | Purpose | Benefit |
+|----------|---------|---------|
+| **Warmstart** | Reuse samples via importance sampling | Reduces variance (~38% reduction) |
+| **Layer Collapse** | Fix early QAOA layers to universal values | Reduces parameter dimension |
+| **Surrogate** | GP-based probe screening | Reduces quantum evaluations (~65%) |
+| **Adaptive Shots** | Importance-weighted samples | More stable energy estimates |
+
+See [docs/guides/custom_strategies.md](docs/guides/custom_strategies.md) for creating your own strategies.
+
+## Trust-Region Optimizers
+
+HGLE provides two trust-region optimizers designed for derivative-free QAOA optimization:
+
+### HGLETrustRegion (Simple)
+
+```python
+from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
+
+config = TrustRegionConfig(initial_radius=0.5, max_iterations=50)
+optimizer = HGLETrustRegion(hgle_sampler, n_params=4, config=config)
+result = optimizer.minimize(x0)
+```
+
+### DFOTrustRegion (Advanced)
+
+Based on the Conn-Scheinberg-Vicente algorithm with Frobenius norm minimization:
+
+```python
+from qiskit_addon_hgle import DFOTrustRegion, DFOConfig
+
+config = DFOConfig(initial_radius=0.5, max_iterations=100)
+optimizer = DFOTrustRegion(hgle_sampler, n_params=4, config=config)
+result = optimizer.minimize(x0)
+```
+
+**DFO advantages:**
+- Proper interpolation-based model building (Frobenius norm minimization)
+- Eigenvalue-based subproblem solver (handles indefinite Hessians)
+- Better sample set geometry management
+
 ## Custom Compression Strategies
 
 ```python

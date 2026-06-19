@@ -114,6 +114,24 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 
 **Objective**: Evaluate adaptive shot allocation strategy for importance-based sample weighting.
 
+---
+
+### 6. benchmark_dfo_optimizer.py
+
+**Objective**: Compare the DFO (Derivative-Free Optimization) trust-region optimizer with HGLETrustRegion and scipy's COBYLA.
+
+**Optimizers compared**:
+1. **DFOTrustRegion** - Conn-Scheinberg-Vicente algorithm with Frobenius norm minimization for quadratic models
+2. **HGLETrustRegion** - Simple probe-based quadratic model fitting
+3. **COBYLA** - scipy's Constrained Optimization BY Linear Approximation
+
+**Key Features of DFO**:
+- Proper interpolation-based model building (Frobenius norm minimization for underdetermined systems)
+- Eigenvalue-based trust-region subproblem solver (handles indefinite Hessians)
+- Proper sample set geometry management
+
+---
+
 **Key Findings**:
 
 | Strategy | Avg Energy | Variance Ratio | Notes |
@@ -136,6 +154,7 @@ uv run python experiments/benchmark_strategy_mechanisms.py
 uv run python experiments/benchmark_surrogate.py
 uv run python experiments/benchmark_large_systems.py  # requires qiskit-aer
 uv run python experiments/benchmark_adaptive_shots.py
+uv run python experiments/benchmark_dfo_optimizer.py
 ```
 
 ## Summary of Findings

@@ -82,6 +82,7 @@ from .transpilation import (
     transpile_qaoa_circuit,
 )
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
+from .dfo_trust_region import DFOConfig, DFOTrustRegion
 
 __all__ = [
     # Linear Algebra Utilities (GPU-accelerated SVD)
@@ -128,6 +129,9 @@ __all__ = [
     "HGLETrustRegion",
     "TrustRegionConfig",
     "TrustRegionResult",
+    # DFO Trust-Region Optimizer
+    "DFOTrustRegion",
+    "DFOConfig",
     # Compression Strategies
     "CompressionStrategy",
     "LeverageCompression",
