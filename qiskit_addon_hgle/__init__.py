@@ -62,9 +62,13 @@ from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
     AdaptiveRankCompression,
+    AdaptiveShotsConfig,
     CachedCompression,
     CompressionStrategy,
+    LayerCollapseConfig,
     LeverageCompression,
+    SurrogateConfig,
+    WarmstartConfig,
 )
 from .systems import LABSSystem, MarketSplitSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .transpilation import (
@@ -129,6 +133,11 @@ __all__ = [
     "LeverageCompression",
     "AdaptiveRankCompression",
     "CachedCompression",
+    # Strategy Configuration Classes
+    "WarmstartConfig",
+    "LayerCollapseConfig",
+    "SurrogateConfig",
+    "AdaptiveShotsConfig",
     # Problem-Specific Systems
     "SystemDefinition",
     "MaxCutSystem",

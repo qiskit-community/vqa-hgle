@@ -1,5 +1,7 @@
 """HGLESampler: Stateful HGLE compression wrapper for Qiskit Sampler primitives."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -16,7 +18,14 @@ from .features_higher_order import (
     extract_higher_order_structure,
     get_hamiltonian_locality,
 )
+from .strategies._pipeline import _StrategyPipeline
 from .strategies.base import CompressionStrategy
+from .strategies.configs import (
+    AdaptiveShotsConfig,
+    LayerCollapseConfig,
+    SurrogateConfig,
+    WarmstartConfig,
+)
 from .strategies.leverage import LeverageCompression
 
 
@@ -58,19 +67,33 @@ def _extract_counts(pub_result) -> dict[str, int]:
 class HGLEConfig:
     """Configuration for HGLESampler.
 
+    Core settings control the basic HGLE algorithm behavior. Strategy settings
+    enable optional composable strategies that can be combined freely.
+
     Attributes:
         rank: Target compression rank (None = auto based on rank_fraction).
         rank_fraction: Fraction of features to keep if rank is None.
         n_samples: Shots per evaluation.
         tau: Boltzmann temperature for weighting.
         track_diagnostics: Whether to compute HES diagnostics.
+        warmstart: Enable sample reuse via importance sampling.
+        layer_collapse: Fix early QAOA layers to universal values.
+        surrogate: Enable GP-based probe screening.
+        adaptive_shots: Enable variance-aware shot allocation.
     """
 
+    # Core settings (unchanged)
     rank: int | None = None
     rank_fraction: float = 0.5
     n_samples: int = 1024
     tau: float = 1.0
     track_diagnostics: bool = True
+
+    # Strategy settings (all default to None = disabled)
+    warmstart: WarmstartConfig | None = None
+    layer_collapse: LayerCollapseConfig | None = None
+    surrogate: SurrogateConfig | None = None
+    adaptive_shots: AdaptiveShotsConfig | None = None
 
 
 @dataclass
@@ -169,6 +192,10 @@ class HGLESampler:
 
         self._eval_count = 0
         self._history: list[HGLEEvaluation] = []
+        self._prev_params: NDArray[np.float64] | None = None
+
+        # Build internal pipeline if any strategies enabled in config
+        self._pipeline = self._build_pipeline()
 
     def __call__(self, params: NDArray[np.float64]) -> float:
         """Evaluate compressed energy (callable interface for optimizers).
@@ -182,6 +209,22 @@ class HGLESampler:
         result = self.evaluate(params)
         return result.energy
 
+    def _build_pipeline(self) -> _StrategyPipeline | None:
+        """Build internal pipeline if strategies are configured.
+
+        Returns:
+            Pipeline instance if any strategies are enabled, None otherwise.
+        """
+        config = self._config
+        if any([
+            config.warmstart,
+            config.layer_collapse,
+            config.surrogate,
+            config.adaptive_shots,
+        ]):
+            return _StrategyPipeline(config, self._strategy)
+        return None
+
     def evaluate(self, params: NDArray[np.float64]) -> HGLEEvaluation:
         """Full evaluation with diagnostics.
 
@@ -193,6 +236,25 @@ class HGLESampler:
         """
         self._eval_count += 1
 
+        # If no pipeline, use existing simple path (unchanged behavior)
+        if self._pipeline is None:
+            return self._evaluate_simple(params)
+
+        # With pipeline, use orchestrated path
+        return self._evaluate_with_pipeline(params)
+
+    def _evaluate_simple(self, params: NDArray[np.float64]) -> HGLEEvaluation:
+        """Original evaluation path - no strategy pipeline.
+
+        This is the existing implementation, preserved unchanged for
+        backward compatibility when no strategies are configured.
+
+        Args:
+            params: QAOA parameters.
+
+        Returns:
+            HGLEEvaluation with energy, compression details, and diagnostics.
+        """
         job = self._sampler.run(
             [(self._circuit, params)],
             shots=self._config.n_samples,
@@ -239,6 +301,88 @@ class HGLESampler:
         )
 
         self._history.append(evaluation)
+        self._prev_params = params.copy()
+        return evaluation
+
+    def _evaluate_with_pipeline(self, params: NDArray[np.float64]) -> HGLEEvaluation:
+        """Evaluation with strategy pipeline.
+
+        This path is used when strategies are configured via HGLEConfig.
+        The pipeline handles parameter transformation, sampling strategies,
+        and compression delegation.
+
+        Args:
+            params: QAOA parameters.
+
+        Returns:
+            HGLEEvaluation with energy, compression details, and diagnostics.
+        """
+        iteration = self._eval_count
+
+        # Prepare (circuit + sampling layers)
+        transformed_params, context = self._pipeline.prepare_evaluation(
+            params, iteration, self._prev_params
+        )
+
+        # Check surrogate screening
+        if not self._pipeline.should_evaluate(params, iteration, self._history):
+            # Surrogate decided to skip - return cached/predicted result
+            # This is a placeholder for full surrogate implementation
+            pass
+
+        # Execute circuit and collect samples
+        job = self._sampler.run(
+            [(self._circuit, transformed_params)],
+            shots=self._config.n_samples,
+        )
+        result = job.result()[0]
+        counts = _extract_counts(result)
+
+        # Use appropriate feature builder based on Hamiltonian locality
+        if self._is_higher_order:
+            A, energies = build_higher_order_features(
+                counts, self._interactions, self._coefficients
+            )
+        else:
+            A, energies = build_ising_features(
+                counts, self._edges, self._coefficients
+            )
+
+        counts_array = np.array(list(counts.values()))
+
+        # Compression (delegates to user's strategy via pipeline)
+        compression = self._pipeline.compress(
+            A,
+            energies,
+            self._coefficients,
+            rank=self._config.rank,
+            rank_fraction=self._config.rank_fraction,
+        )
+
+        diagnostics = None
+        if self._config.track_diagnostics:
+            diagnostics = compute_hes(
+                A,
+                energies,
+                counts_array,
+                self._coefficients,
+                tau=self._config.tau,
+                rank=compression.rank,
+            )
+
+        evaluation = HGLEEvaluation(
+            energy=compression.energy,
+            compression=compression,
+            diagnostics=diagnostics,
+            counts=counts,
+        )
+
+        self._history.append(evaluation)
+        self._prev_params = params.copy()
+
+        # Update pipeline history
+        self._pipeline.update_history(evaluation)
+
         return evaluation
 
     @property
@@ -270,6 +414,10 @@ class HGLESampler:
         """Reset evaluation counter and history."""
         self._eval_count = 0
         self._history = []
+        self._prev_params = None
+        # Rebuild pipeline to reset its internal state
+        if self._pipeline is not None:
+            self._pipeline = self._build_pipeline()
 
     def get_latest_diagnostics(self) -> HESDiagnostics | None:
         """Get diagnostics from the most recent evaluation."""
