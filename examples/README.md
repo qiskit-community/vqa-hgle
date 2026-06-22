@@ -19,6 +19,9 @@ uv run python examples/labs_example.py
 
 # Run Market Split (Number Partitioning) example
 uv run python examples/market_split_example.py
+
+# Run Compression Strategies Comparison
+uv run python examples/compression_strategies_comparison.py
 ```
 
 ## Available Examples
@@ -142,6 +145,38 @@ example_hgle_class()
 
 # Scaling with problem size
 example_scaling()
+```
+
+### `compression_strategies_comparison.py`
+
+Comprehensive comparison of all compression strategies in HGLE.
+
+**Strategies Compared:**
+| Strategy | Description | κ_r Behavior |
+|----------|-------------|--------------|
+| No Compression | Exact energy evaluation | N/A |
+| LeverageCompression | SVD-based (default HGLE) | Data-dependent |
+| AdaptiveRankCompression | VC-adaptive rank selection | Threshold-based |
+| ParityBasisCompression (exact) | Fixed Walsh-Hadamard basis | κ_r = 0 exactly |
+| ParityBasisCompression (smooth) | Controllable smoothing | Closed-form |
+| CachedCompression | SVD caching | Same as Leverage |
+
+**Key Features:**
+- Side-by-side energy and κ_r comparison
+- Theoretical demonstration of Parity-Basis guarantees
+- Verification of Corollary 4.9 (uniform couplings formula)
+- Analysis of compression vs optimization trade-offs
+
+**Key Functions:**
+```python
+# Full comparison on random MaxCut
+run_comparison(n_qubits=6, depth=2, weighted=True)
+
+# Demonstrate theoretical properties
+demonstrate_parity_basis_theory()
+
+# Analyze κ_r behavior
+analyze_kappa_behavior(results)
 ```
 
 ### `market_split_example.py`
