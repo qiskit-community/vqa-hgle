@@ -1,0 +1,4 @@
+# Aer simulator dependencies for qiskit-addon-hgle
+-r requirements.txt
+
+qiskit-aer>=0.14.0
