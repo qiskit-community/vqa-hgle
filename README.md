@@ -380,7 +380,7 @@ class MyStrategy:
 If you use this package, please cite:
 
 ```bibtex
-@article{hgle2024,
+@article{hgle2026,
 title={Hamiltonian-Guided Leverage Embedding: Robust Subspace Compression for Efficient QAOA Parameter Estimation}, 
 author={Sumanta Mukherjee and Kalyan Dasgupta and Surya Shravan Kumar Sajja and Kameshwaran Sampath and Abhishek Singh and Dhriti Verma and Dzung Phan and Jayant Kalagnanam},
 year={2026},
