@@ -6,16 +6,48 @@ HGLE is a compression technique that uses leverage-score sampling to enable effi
 
 ## Installation
 
+### From PyPI (when available)
+
 ```bash
 pip install qiskit-addon-hgle
 ```
 
-Or for development:
+### From Source
 
 ```bash
 git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
+
+# Option 1: Using pip with requirements files
+pip install -r requirements.txt
+pip install -e .
+
+# Option 2: Using pip with optional dependencies
 pip install -e ".[dev]"
+```
+
+### Requirements Files
+
+| File | Purpose | Usage |
+|------|---------|-------|
+| `requirements.txt` | Core dependencies | `pip install -r requirements.txt` |
+| `requirements-dev.txt` | Development + testing | `pip install -r requirements-dev.txt` |
+| `requirements-aer.txt` | Core + Aer simulator | `pip install -r requirements-aer.txt` |
+
+### Optional Dependencies
+
+```bash
+# Aer simulator support
+pip install -e ".[aer]"
+
+# IBM Runtime support
+pip install -e ".[runtime]"
+
+# Development (testing + linting)
+pip install -e ".[dev]"
+
+# All optional dependencies
+pip install -e ".[dev,aer,runtime,surrogate]"
 ```
 
 ## Quick Start
