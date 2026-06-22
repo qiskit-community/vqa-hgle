@@ -67,6 +67,7 @@ from .strategies import (
     CompressionStrategy,
     LayerCollapseConfig,
     LeverageCompression,
+    ParityBasisCompression,
     SurrogateConfig,
     WarmstartConfig,
 )
@@ -137,6 +138,7 @@ __all__ = [
     "LeverageCompression",
     "AdaptiveRankCompression",
     "CachedCompression",
+    "ParityBasisCompression",
     # Strategy Configuration Classes
     "WarmstartConfig",
     "LayerCollapseConfig",

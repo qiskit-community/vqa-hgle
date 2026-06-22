@@ -15,6 +15,7 @@ from .configs import (
     WarmstartConfig,
 )
 from .leverage import LeverageCompression
+from .parity_basis import ParityBasisCompression
 
 __all__ = [
     # Strategy protocol and implementations
@@ -22,6 +23,7 @@ __all__ = [
     "LeverageCompression",
     "AdaptiveRankCompression",
     "CachedCompression",
+    "ParityBasisCompression",
     # Strategy configuration classes
     "WarmstartConfig",
     "LayerCollapseConfig",
