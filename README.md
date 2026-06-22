@@ -12,21 +12,46 @@ HGLE is a compression technique that uses leverage-score sampling to enable effi
 pip install qiskit-addon-hgle
 ```
 
-### From Source
+### From Source with uv (Recommended)
+
+[uv](https://docs.astral.sh/uv/) is a fast Python package manager that handles dependencies and virtual environments automatically.
+
+```bash
+# Install uv (if not already installed)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Clone and install
+git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
+cd qiskit-addon-hgle
+
+# Install with uv (creates venv automatically)
+uv sync
+
+# Install with optional dependencies
+uv sync --extra dev
+uv sync --extra aer
+uv sync --all-extras  # Install all optional dependencies
+
+# Run commands in the virtual environment
+uv run python examples/basic_usage.py
+uv run pytest tests/
+```
+
+### From Source with pip
 
 ```bash
 git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
-# Option 1: Using pip with requirements files
+# Option 1: Using requirements files
 pip install -r requirements.txt
 pip install -e .
 
-# Option 2: Using pip with optional dependencies
+# Option 2: Using optional dependencies
 pip install -e ".[dev]"
 ```
 
-### Requirements Files
+### Requirements Files (for pip)
 
 | File | Purpose | Usage |
 |------|---------|-------|
@@ -36,18 +61,18 @@ pip install -e ".[dev]"
 
 ### Optional Dependencies
 
+| Extra | Description | Install |
+|-------|-------------|---------|
+| `aer` | Qiskit Aer simulator | `pip install -e ".[aer]"` or `uv sync --extra aer` |
+| `runtime` | IBM Quantum Runtime | `pip install -e ".[runtime]"` or `uv sync --extra runtime` |
+| `dev` | Development + testing | `pip install -e ".[dev]"` or `uv sync --extra dev` |
+| `surrogate` | Surrogate model support | `pip install -e ".[surrogate]"` or `uv sync --extra surrogate` |
+
 ```bash
-# Aer simulator support
-pip install -e ".[aer]"
-
-# IBM Runtime support
-pip install -e ".[runtime]"
-
-# Development (testing + linting)
-pip install -e ".[dev]"
-
-# All optional dependencies
+# Install all optional dependencies
 pip install -e ".[dev,aer,runtime,surrogate]"
+# or with uv
+uv sync --all-extras
 ```
 
 ## Quick Start
