@@ -263,17 +263,48 @@ result = optimizer.minimize(x0)
 - Eigenvalue-based subproblem solver (handles indefinite Hessians)
 - Better sample set geometry management
 
-## Custom Compression Strategies
+## Compression Strategies
+
+HGLE supports multiple compression strategies that can be selected based on your needs:
 
 ```python
 from qiskit_addon_hgle import HGLESampler, CompressionResult
-from qiskit_addon_hgle.strategies import AdaptiveRankCompression
+from qiskit_addon_hgle.strategies import (
+    LeverageCompression,        # SVD-based (default)
+    AdaptiveRankCompression,    # VC-adaptive rank selection
+    ParityBasisCompression,     # Fixed Walsh-Hadamard basis
+    CachedCompression,          # SVD caching for efficiency
+)
 
-# Use VC-adaptive rank selection
+# Default: SVD-based leverage compression
+hgle = HGLESampler(sampler, ansatz, cost_op)
+
+# VC-adaptive rank selection
 strategy = AdaptiveRankCompression(kappa_threshold=0.2)
 hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
 
-# Or implement your own
+# Parity-basis: exact representation with κ_r = 0
+strategy = ParityBasisCompression(rank_mode="exact")
+hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
+
+# Parity-basis with controllable smoothing
+strategy = ParityBasisCompression(rank_mode="top_k", smoothing_rank=5)
+hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
+```
+
+| Strategy | Description | κ_r Behavior |
+|----------|-------------|--------------|
+| `LeverageCompression` | SVD-based compression (default) | Data-dependent |
+| `AdaptiveRankCompression` | Auto-selects rank via VC analysis | Threshold-based |
+| `ParityBasisCompression` | Fixed Walsh-Hadamard basis | Exact (κ_r=0) or closed-form |
+| `CachedCompression` | Caches SVD for similar matrices | Same as Leverage |
+
+**ParityBasisCompression** exploits the exact sparsity of the Hamiltonian coefficient vector in the parity basis. At rank `r = |supp(c)|`, it achieves `κ_r = 0` exactly, independent of the sampling distribution.
+
+### Custom Strategies
+
+```python
+# Implement your own strategy
 class MyStrategy:
     def compress(self, A, energies, coefficients, *, rank=None, rank_fraction=0.5):
         # Custom logic
@@ -285,6 +316,7 @@ class MyStrategy:
 - [API Reference](https://qiskit-community.github.io/qiskit-addon-hgle/)
 - [Tutorials](docs/tutorials/)
 - [Design Document](qiskit_addon_hgle_design.md)
+- [Compression Strategies Comparison](examples/compression_strategies_comparison.py) - Compare all strategies
 
 ## Citation
 

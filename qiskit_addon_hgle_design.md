@@ -33,7 +33,11 @@ The energy estimate is: `Ê = c' (A'WA)^{-1} A'W E`
 
 where W is a diagonal weight matrix (from leverage scores or sample counts).
 
-### Compression via SVD
+### Compression Approaches
+
+HGLE supports two compression approaches:
+
+#### SVD-Based Compression (Default)
 
 The key insight is that A often has low effective rank due to correlations induced by the Hamiltonian structure. HGLE compresses via truncated SVD:
 
@@ -43,8 +47,23 @@ A ≈ U_r Σ_r V_r'
 
 This compression:
 - Reduces noise from irrelevant directions
-- Provides regularization
+- Provides regularization (landscape smoothing)
 - Enables efficient energy estimation
+
+#### Parity-Basis Compression
+
+The feature matrix has hidden algebraic structure: `A = D^{1/2} Φ` where `Φ ∈ {-1,+1}^{N×d}` is a sign matrix of parity functions and `D` is a diagonal weight matrix.
+
+The coefficient vector `c` is **exactly sparse** in the fixed Walsh-Hadamard (parity) basis, with support equal to the active Hamiltonian terms. At rank `r = |supp(c)|`:
+
+```
+κ_r^PB = 0  (exactly, independent of sampling)
+```
+
+This provides:
+- No per-iteration SVD computation
+- Exact representation at moderate rank
+- Controllable smoothing via rank selection
 
 ### Leverage Score Sampling
 
@@ -158,10 +177,25 @@ The pipeline auto-discovers handlers based on config fields, enabling easy addit
 
 ### Available Strategies
 
+**Composable Strategies (via HGLEConfig):**
 1. **Warmstart:** Reuses samples via importance sampling when parameters change slightly
 2. **Layer Collapse:** Fixes early QAOA layers to reduce parameter dimension
 3. **Surrogate:** GP model predicts energy to skip quantum evaluations
 4. **Adaptive Shots:** Weights samples by importance for stable estimates
+
+**Compression Strategies (via strategy parameter):**
+1. **LeverageCompression:** SVD-based compression with leverage scoring (default)
+2. **AdaptiveRankCompression:** Auto-selects rank based on κ_r threshold
+3. **ParityBasisCompression:** Fixed Walsh-Hadamard basis with exact sparsity
+4. **CachedCompression:** Caches SVD decomposition for similar matrices
+
+| Strategy | κ_r Behavior | Use Case |
+|----------|--------------|----------|
+| LeverageCompression | Data-dependent | General use, landscape smoothing |
+| AdaptiveRankCompression | Threshold-based | When optimal rank is unknown |
+| ParityBasisCompression (exact) | κ_r = 0 exactly | Exact surrogate, diagnostics |
+| ParityBasisCompression (smooth) | Closed-form | Controllable smoothing |
+| CachedCompression | Same as Leverage | Repeated similar evaluations |
 
 ## HES Diagnostics
 
