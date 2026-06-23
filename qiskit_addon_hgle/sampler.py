@@ -105,12 +105,15 @@ class HGLEEvaluation:
         compression: Full compression details.
         diagnostics: HES diagnostics (if enabled).
         counts: Raw measurement counts.
+        is_surrogate_prediction: Whether this evaluation used a surrogate
+            prediction instead of actual quantum measurement.
     """
 
     energy: float
     compression: CompressionResult
     diagnostics: HESDiagnostics | None
     counts: dict[str, int]
+    is_surrogate_prediction: bool = False
 
 
 class HGLESampler:
@@ -326,9 +329,10 @@ class HGLESampler:
 
         # Check surrogate screening - may skip quantum evaluation
         if not self._pipeline.should_evaluate(transformed_params, iteration, self._history):
-            # Surrogate decided to skip - return predicted result
+            # Surrogate decided to skip - check if we should return prediction
             predicted_energy = self._pipeline.get_surrogate_prediction(transformed_params)
             if predicted_energy is not None:
+                # Return predicted result (aggressive mode - return_predictions=True)
                 # Clear warmstart cache when surrogate skips to prevent stale sample reuse.
                 # When surrogate skips, parameters have changed but we have no fresh samples,
                 # so cached warmstart samples from previous parameters would be misleading.
@@ -346,11 +350,14 @@ class HGLESampler:
                         leverage_scores=np.array([]),
                     ),
                     diagnostics=None,
-                    counts={},
+                    counts={},  # Empty counts indicates surrogate prediction
+                    is_surrogate_prediction=True,
                 )
                 self._history.append(evaluation)
                 self._prev_params = params.copy()
                 return evaluation
+            # If predicted_energy is None (return_predictions=False), fall through
+            # and perform the actual evaluation anyway
 
         # Execute circuit and collect samples
         job = self._sampler.run(

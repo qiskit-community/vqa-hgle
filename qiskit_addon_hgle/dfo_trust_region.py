@@ -6,6 +6,7 @@ that matches the interface of HGLETrustRegion.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable
 
@@ -16,6 +17,10 @@ from .trust_region import TrustRegionResult
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
+
+# DFO requires O(n^2) evaluations for quadratic model building.
+# Beyond this threshold, COBYLA or gradient-based methods are recommended.
+HIGH_DIM_THRESHOLD = 50
 
 
 @dataclass
@@ -104,6 +109,20 @@ class DFOTrustRegion:
         self.objective = objective
         self.n_params = n_params
         self.config = config or DFOConfig()
+
+        # Issue dimension warning for high-dimensional problems
+        if n_params > HIGH_DIM_THRESHOLD:
+            initial_evals = 2 * n_params + 1
+            max_sample_set = (n_params + 1) * (n_params + 2) // 2
+            warnings.warn(
+                f"DFO is designed for low-dimensional problems (n < {HIGH_DIM_THRESHOLD}). "
+                f"With n_params={n_params}, the initial sample set requires {initial_evals} "
+                f"evaluations, and the quadratic model can grow to {max_sample_set} points. "
+                f"Consider using COBYLA or a gradient-based optimizer (SPSA, L-BFGS-B) "
+                f"for better scaling with high-dimensional problems.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     def minimize(
         self,

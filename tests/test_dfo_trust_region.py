@@ -279,3 +279,74 @@ class TestDFOWithHGLE:
         assert result.optimal_params.shape == (n_params,)
         assert isinstance(result.optimal_value, float)
         assert result.n_iterations > 0
+
+
+class TestDFODimensionWarning:
+    """Tests for high-dimensional problem warnings."""
+
+    def test_warning_issued_for_high_dimensional_problem(self):
+        """Test that a warning is issued for n_params > HIGH_DIM_THRESHOLD."""
+        import warnings
+
+        def quadratic(x):
+            return np.sum(x**2)
+
+        # Test with high-dimensional problem (n=100)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            DFOTrustRegion(quadratic, n_params=100)
+
+            assert len(w) == 1
+            assert issubclass(w[0].category, UserWarning)
+            assert "DFO is designed for low-dimensional problems" in str(w[0].message)
+            assert "n_params=100" in str(w[0].message)
+            assert "COBYLA" in str(w[0].message)
+
+    def test_no_warning_for_low_dimensional_problem(self):
+        """Test that no warning is issued for small n_params."""
+        import warnings
+
+        def quadratic(x):
+            return np.sum(x**2)
+
+        # Test with low-dimensional problem (n=10)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            DFOTrustRegion(quadratic, n_params=10)
+
+            # Should have no warnings
+            dfo_warnings = [
+                warning for warning in w
+                if "DFO is designed for low-dimensional" in str(warning.message)
+            ]
+            assert len(dfo_warnings) == 0
+
+    def test_warning_at_threshold_boundary(self):
+        """Test warning behavior at the threshold boundary."""
+        import warnings
+        from qiskit_addon_hgle.dfo_trust_region import HIGH_DIM_THRESHOLD
+
+        def quadratic(x):
+            return np.sum(x**2)
+
+        # At threshold - no warning
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            DFOTrustRegion(quadratic, n_params=HIGH_DIM_THRESHOLD)
+
+            dfo_warnings = [
+                warning for warning in w
+                if "DFO is designed for low-dimensional" in str(warning.message)
+            ]
+            assert len(dfo_warnings) == 0
+
+        # Above threshold - warning
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            DFOTrustRegion(quadratic, n_params=HIGH_DIM_THRESHOLD + 1)
+
+            dfo_warnings = [
+                warning for warning in w
+                if "DFO is designed for low-dimensional" in str(warning.message)
+            ]
+            assert len(dfo_warnings) == 1

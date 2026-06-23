@@ -78,12 +78,16 @@ class TestStrategyConfigs:
         """Test SurrogateConfig has correct defaults."""
         config = SurrogateConfig()
         assert config.n_initial == 10
-        assert config.kernel_lengthscale == 1.0
+        assert config.kernel_lengthscale == 3.14  # Updated: appropriate for [-pi, pi]
         assert config.kernel_variance == 1.0
         assert config.noise_variance == 0.1
         assert config.ucb_kappa == 2.0
         assert config.max_training_points == 100
         assert config.improvement_threshold == 0.01
+        assert config.learn_hyperparameters is True
+        assert config.n_restarts_optimizer == 5
+        assert config.skip_confidence == 0.95
+        assert config.return_predictions is False
 
     def test_surrogate_config_custom(self):
         """Test SurrogateConfig accepts custom values."""

@@ -62,21 +62,36 @@ class SurrogateConfig:
 
     Attributes:
         n_initial: Number of initial evaluations before screening starts.
-        kernel_lengthscale: RBF kernel lengthscale parameter.
-        kernel_variance: Signal variance for RBF kernel.
+        kernel_lengthscale: Initial RBF kernel lengthscale. For parameters
+            in [-pi, pi], a value around pi (3.14) is recommended.
+        kernel_variance: Initial signal variance for RBF kernel.
         noise_variance: Observation noise variance.
         ucb_kappa: Upper confidence bound exploration coefficient.
         max_training_points: Maximum number of points in GP training set.
         improvement_threshold: Minimum predicted improvement to evaluate.
+        learn_hyperparameters: Whether to optimize kernel hyperparameters.
+            When True, the GP learns optimal lengthscale and variance.
+        n_restarts_optimizer: Number of restarts for hyperparameter optimization.
+            Only used when learn_hyperparameters is True.
+        skip_confidence: Confidence level for skipping evaluations (0 to 1).
+            Higher values require more certainty before skipping.
+        return_predictions: Whether to return GP predictions for skipped points.
+            If False (default), evaluations flagged for skipping are still
+            performed, making the surrogate advisory rather than authoritative.
+            Set to True for aggressive screening that returns predictions.
     """
 
     n_initial: int = 10
-    kernel_lengthscale: float = 1.0
+    kernel_lengthscale: float = 3.14  # Appropriate for parameters in [-pi, pi]
     kernel_variance: float = 1.0
     noise_variance: float = 0.1
     ucb_kappa: float = 2.0
     max_training_points: int = 100
     improvement_threshold: float = 0.01
+    learn_hyperparameters: bool = True
+    n_restarts_optimizer: int = 5
+    skip_confidence: float = 0.95
+    return_predictions: bool = False
 
 
 @dataclass

@@ -78,6 +78,7 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         self._y_train: list[float] = []
         self._gp: GaussianProcessRegressor | None = None
         self._best_energy: float = float("inf")
+        self._best_idx: int = -1  # Track index of best observation
         self._is_fitted: bool = False
 
         if not _HAS_SKLEARN:
@@ -89,24 +90,54 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
             )
             return
 
-        # Build kernel: variance * RBF + noise
-        kernel = (
-            ConstantKernel(config.kernel_variance, constant_value_bounds="fixed")
-            * RBF(
-                length_scale=config.kernel_lengthscale,
-                length_scale_bounds="fixed",
+        # Build kernel with learnable or fixed bounds
+        if config.learn_hyperparameters:
+            # Allow optimization within reasonable bounds (10x range)
+            lengthscale_bounds = (
+                config.kernel_lengthscale / 10,
+                config.kernel_lengthscale * 10,
             )
-            + WhiteKernel(
-                noise_level=config.noise_variance,
-                noise_level_bounds="fixed",
+            variance_bounds = (
+                config.kernel_variance / 10,
+                config.kernel_variance * 10,
             )
-        )
+            noise_bounds = (
+                config.noise_variance / 10,
+                max(config.noise_variance * 10, 1.0),
+            )
+
+            kernel = (
+                ConstantKernel(config.kernel_variance, constant_value_bounds=variance_bounds)
+                * RBF(
+                    length_scale=config.kernel_lengthscale,
+                    length_scale_bounds=lengthscale_bounds,
+                )
+                + WhiteKernel(
+                    noise_level=config.noise_variance,
+                    noise_level_bounds=noise_bounds,
+                )
+            )
+            n_restarts = config.n_restarts_optimizer
+        else:
+            # Fixed hyperparameters (original behavior for backward compatibility)
+            kernel = (
+                ConstantKernel(config.kernel_variance, constant_value_bounds="fixed")
+                * RBF(
+                    length_scale=config.kernel_lengthscale,
+                    length_scale_bounds="fixed",
+                )
+                + WhiteKernel(
+                    noise_level=config.noise_variance,
+                    noise_level_bounds="fixed",
+                )
+            )
+            n_restarts = 0
 
         self._gp = GaussianProcessRegressor(
             kernel=kernel,
             alpha=0.0,  # Noise is in the kernel
             normalize_y=True,
-            n_restarts_optimizer=0,  # Fixed hyperparameters
+            n_restarts_optimizer=n_restarts,
         )
 
     def should_skip_evaluation(self, ctx: EvaluationContext) -> bool:
@@ -126,12 +157,18 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
     def get_skip_result(self, ctx: EvaluationContext) -> float | None:
         """Return predicted energy when skipping evaluation.
 
+        If return_predictions is False (the safer default), returns None
+        which causes the sampler to still perform the actual evaluation.
+
         Args:
             ctx: Evaluation context.
 
         Returns:
-            Predicted energy from surrogate model.
+            Predicted energy from surrogate model, or None if return_predictions
+            is False (causing the sampler to perform actual evaluation).
         """
+        if not self.config.return_predictions:
+            return None
         return self.get_predicted_energy(ctx.transformed_params)
 
     def on_evaluation_complete(
@@ -177,14 +214,25 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         self._X_train.append(params.copy())
         self._y_train.append(energy)
 
-        # Track best energy seen
+        # Track best energy seen and its index
         if energy < self._best_energy:
             self._best_energy = energy
+            self._best_idx = len(self._X_train) - 1
 
-        # Enforce maximum training set size (FIFO eviction)
-        if len(self._X_train) > self.config.max_training_points:
-            self._X_train.pop(0)
-            self._y_train.pop(0)
+        # Enforce maximum training set size with smart eviction
+        # Never evict the best observation
+        while len(self._X_train) > self.config.max_training_points:
+            # Find oldest non-best observation to evict
+            evict_idx = 0
+            if evict_idx == self._best_idx:
+                evict_idx = 1  # Evict second-oldest if oldest is best
+
+            self._X_train.pop(evict_idx)
+            self._y_train.pop(evict_idx)
+
+            # Update best_idx if it shifted
+            if self._best_idx > evict_idx:
+                self._best_idx -= 1
 
         # Mark as needing refit
         self._is_fitted = False
@@ -255,6 +303,11 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         Uses the surrogate to predict if the point is promising enough
         to warrant an expensive quantum evaluation.
 
+        The skip logic uses confidence intervals: we only skip a point if
+        we're confident (at skip_confidence level) that it's worse than
+        the best observed energy. This means the lower confidence bound
+        of the prediction must be above the best energy.
+
         Args:
             params: Parameter values to potentially evaluate.
 
@@ -277,12 +330,22 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         if predicted_improvement > self.config.improvement_threshold:
             return True
 
-        # Evaluate if uncertainty is high (exploration)
-        # Use 2 sigma rule: if best could be within 2 std, evaluate
-        if prediction.mean - 2 * prediction.std < self._best_energy:
-            return True
+        # Compute z-score for the configured confidence level
+        # For skip_confidence=0.95, z_score ~ 1.96; for 0.99, z_score ~ 2.58
+        from scipy import stats
+        z_score = stats.norm.ppf((1 + self.config.skip_confidence) / 2)
 
-        return False
+        # Skip only if we're confident the point is worse than best.
+        # The lower confidence bound represents the optimistic estimate.
+        # For minimization, skip if even the optimistic estimate is worse (higher).
+        lower_bound = prediction.mean - z_score * prediction.std
+
+        if lower_bound > self._best_energy:
+            # Confident this point is worse than best - can skip
+            return False
+
+        # Otherwise, uncertainty is too high or point might be good - evaluate
+        return True
 
     def get_predicted_energy(
         self,
@@ -308,6 +371,7 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         self._X_train = []
         self._y_train = []
         self._best_energy = float("inf")
+        self._best_idx = -1
         self._is_fitted = False
 
     @property
