@@ -18,8 +18,9 @@ Usage:
 import numpy as np
 from scipy.optimize import minimize
 
-from qiskit.circuit.library import QAOAAnsatz
 from qiskit.quantum_info import SparsePauliOp, Statevector
+
+from _utils import create_qaoa_ansatz
 
 from qiskit_addon_hgle import (
     HGLE,
@@ -35,11 +36,11 @@ def get_sampler(use_aer=False):
 
     Args:
         use_aer: If True, try to use AerSampler (requires decomposed circuits).
-                 If False, use StatevectorSampler which handles QAOAAnsatz directly.
+                 If False, use StatevectorSampler which handles QAOA ansatz directly.
 
     Note: QAOAAnsatz uses matrix exponentials that AerSampler doesn't understand
     directly. For AerSampler, circuits must be decomposed first.
-    StatevectorSampler handles QAOAAnsatz natively without decomposition.
+    StatevectorSampler handles QAOA ansatz natively without decomposition.
     """
     if use_aer:
         try:
@@ -153,7 +154,7 @@ def example_triangle_graph():
 
     # Higher penalty ensures constraint satisfaction
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=4.0)
-    ansatz = QAOAAnsatz(cost_op, reps=3)
+    ansatz = create_qaoa_ansatz(cost_op, reps=3)
     sampler = get_sampler()
 
     hgle = HGLESampler(
@@ -208,7 +209,7 @@ def example_star_graph():
 
     # Higher penalty for constraint satisfaction
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
-    ansatz = QAOAAnsatz(cost_op, reps=3)
+    ansatz = create_qaoa_ansatz(cost_op, reps=3)
     sampler = get_sampler()
 
     adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
@@ -253,10 +254,10 @@ def example_cycle_graph():
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
-    # Use QAOAAnsatz - it's specifically designed for combinatorial optimization
+    # Use QAOA ansatz - specifically designed for combinatorial optimization
     # and encodes the problem structure in the mixer/cost operators
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    ansatz = QAOAAnsatz(cost_op, reps=3)  # Deeper circuit for better exploration
+    ansatz = create_qaoa_ansatz(cost_op, reps=3)  # Deeper circuit for better exploration
     sampler = get_sampler()
 
     hgle = HGLESampler(
@@ -269,7 +270,7 @@ def example_cycle_graph():
     np.random.seed(123)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-    print(f"\nOptimizing with QAOAAnsatz (depth=3)...")
+    print(f"\nOptimizing with QAOA ansatz (depth=3)...")
     result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 200})
 
     opt_circuit = ansatz.assign_parameters(result.x)
@@ -318,8 +319,8 @@ def example_random_graph():
     # Higher penalty for constraint satisfaction on denser graph
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
 
-    # Use QAOAAnsatz - better suited for combinatorial optimization than EfficientSU2
-    ansatz = QAOAAnsatz(cost_op, reps=4)
+    # Use QAOA ansatz - better suited for combinatorial optimization than EfficientSU2
+    ansatz = create_qaoa_ansatz(cost_op, reps=4)
     sampler = get_sampler()
 
     hgle = HGLE(sampler, ansatz, optimizer="adaptive")
@@ -376,7 +377,7 @@ def example_mis_system():
     # Use the same Hamiltonian formulation as other examples
     # (encoding: 0 = selected, 1 = not selected)
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
-    ansatz = QAOAAnsatz(cost_op, reps=3)
+    ansatz = create_qaoa_ansatz(cost_op, reps=3)
     sampler = get_sampler()
 
     hgle = HGLESampler(
@@ -423,8 +424,8 @@ def example_convergence_tracking():
     print(f"Optimal MIS size: {opt_size}")
 
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    # QAOAAnsatz is the right choice for combinatorial problems like MIS
-    ansatz = QAOAAnsatz(cost_op, reps=3)
+    # QAOA ansatz is the right choice for combinatorial problems like MIS
+    ansatz = create_qaoa_ansatz(cost_op, reps=3)
     sampler = get_sampler()
 
     hgle = HGLESampler(
@@ -437,7 +438,7 @@ def example_convergence_tracking():
     np.random.seed(42)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-    print(f"\nOptimizing with QAOAAnsatz...")
+    print(f"\nOptimizing with QAOA ansatz...")
     result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 150})
 
     # Convergence analysis

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import minimize
 
-from qiskit.circuit.library import QAOAAnsatz
+from _utils import create_qaoa_ansatz
 from qiskit.primitives import StatevectorSampler
 
 from qiskit_addon_hgle import (
@@ -179,7 +179,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
     print(f"Graph edges: {edges}")
     print(f"Number of Hamiltonian terms: {n_qubits + len(edges)}")
 
-    ansatz = QAOAAnsatz(cost_op, reps=depth)
+    ansatz = create_qaoa_ansatz(cost_op, reps=depth)
     n_params = ansatz.num_parameters
     print(f"Number of parameters: {n_params}\n")
 
@@ -322,7 +322,7 @@ def demonstrate_parity_basis_theory():
     print(f"\nTest case: 4-node cycle graph (uniform couplings)")
     print(f"  Edges: {edges}")
 
-    ansatz = QAOAAnsatz(cost_op, reps=1)
+    ansatz = create_qaoa_ansatz(cost_op, reps=1)
     sampler = StatevectorSampler()
 
     np.random.seed(42)

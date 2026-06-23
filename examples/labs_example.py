@@ -20,9 +20,10 @@ Usage:
 import numpy as np
 from scipy.optimize import minimize
 
-from qiskit.circuit.library import EfficientSU2, RealAmplitudes
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
+
+from _utils import create_efficient_su2, create_real_amplitudes
 
 from qiskit_addon_hgle import (
     HGLE,
@@ -75,7 +76,7 @@ def example_basic_labs():
     print(f"Optimal sequence: {bitstring_to_sequence(opt_bitstring).tolist()}")
 
     # Create ansatz and HGLE sampler
-    ansatz = EfficientSU2(n, reps=2)
+    ansatz = create_efficient_su2(n, reps=2)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -126,7 +127,7 @@ def example_adaptive_labs():
     print(f"Sequence length: n={n}")
     print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
 
-    ansatz = EfficientSU2(n, reps=2)
+    ansatz = create_efficient_su2(n, reps=2)
     sampler = StatevectorSampler()
 
     adaptive = AdaptiveHGLE(sampler, ansatz, H)
@@ -172,7 +173,7 @@ def example_labs_system():
 
     # Get Hamiltonian from system
     H = system.get_hamiltonian()
-    ansatz = RealAmplitudes(n, reps=2, entanglement="linear")
+    ansatz = create_real_amplitudes(n, reps=2)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -216,7 +217,7 @@ def example_convergence_analysis():
     opt_energy, _, opt_merit = brute_force_labs(n)
     print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
 
-    ansatz = EfficientSU2(n, reps=3)
+    ansatz = create_efficient_su2(n, reps=3)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -269,7 +270,7 @@ def example_multi_start_optimization():
     print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
     print(f"Optimal sequence: {bitstring_to_sequence(opt_bitstring).tolist()}")
 
-    ansatz = EfficientSU2(n, reps=3)
+    ansatz = create_efficient_su2(n, reps=3)
     sampler = StatevectorSampler()
 
     best_result = None
@@ -326,7 +327,7 @@ def example_hgle_class():
     opt_energy, _, opt_merit = brute_force_labs(n)
     print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
 
-    ansatz = EfficientSU2(n, reps=2)
+    ansatz = create_efficient_su2(n, reps=2)
     sampler = StatevectorSampler()
 
     # Use high-level HGLE class

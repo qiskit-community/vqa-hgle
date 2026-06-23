@@ -29,8 +29,9 @@ import numpy as np
 from scipy.optimize import minimize
 import time
 
-from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
+
+from _utils import create_qaoa_ansatz
 
 from qiskit_addon_hgle import HGLEConfig, HGLESampler
 from qiskit_addon_hgle.utils import maxcut_operator
@@ -216,7 +217,7 @@ def compare_hgle_vs_standard(
 
     # Create cost operator and ansatz
     cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-    ansatz = QAOAAnsatz(cost_op, reps=depth)
+    ansatz = create_qaoa_ansatz(cost_op, reps=depth)
     sampler = StatevectorSampler()
 
     # True energy evaluator (for fair comparison)
@@ -399,7 +400,7 @@ def example_compression_quality():
     n_qubits = 4
 
     cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-    ansatz = QAOAAnsatz(cost_op, reps=2)
+    ansatz = create_qaoa_ansatz(cost_op, reps=2)
     sampler = StatevectorSampler()
 
     print(f"\nProblem: {n_qubits}-node complete graph K4")
@@ -428,7 +429,7 @@ def example_compression_quality():
     print("\nInterpretation:")
     print("  - Lower κ_r = better compression (less information loss)")
     print("  - Higher rank generally gives lower κ_r but more computation")
-    print("  - For QAOAAnsatz, moderate rank often suffices (structure matches problem)")
+    print("  - For QAOA ansatz, moderate rank often suffices (structure matches problem)")
 
 
 def example_variance_analysis():
@@ -446,7 +447,7 @@ def example_variance_analysis():
              (0, 3), (1, 4), (2, 5)]
     n_qubits = 6
     cost_op = maxcut_operator(edges, n_qubits=n_qubits)
-    ansatz = QAOAAnsatz(cost_op, reps=2)
+    ansatz = create_qaoa_ansatz(cost_op, reps=2)
     sampler = StatevectorSampler()
 
     # Fix parameters at a specific point

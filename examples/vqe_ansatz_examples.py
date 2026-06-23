@@ -22,9 +22,10 @@ import numpy as np
 from scipy.optimize import minimize
 
 from qiskit.circuit import Parameter, QuantumCircuit
-from qiskit.circuit.library import EfficientSU2, RealAmplitudes, TwoLocal
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
+
+from _utils import create_efficient_su2, create_real_amplitudes, create_two_local
 
 from qiskit_addon_hgle import HGLE, AdaptiveHGLE, HGLEConfig, HGLESampler
 
@@ -70,7 +71,7 @@ def example_efficientsu2():
     cost_op = create_ising_hamiltonian(n_qubits)
 
     # EfficientSU2 with 2 repetitions
-    ansatz = EfficientSU2(n_qubits, reps=2)
+    ansatz = create_efficient_su2(n_qubits, reps=2)
     print(f"Ansatz: EfficientSU2")
     print(f"Qubits: {n_qubits}")
     print(f"Parameters: {ansatz.num_parameters}")
@@ -119,7 +120,7 @@ def example_twolocal():
     cost_op = create_ising_hamiltonian(n_qubits)
 
     # TwoLocal with RY rotations and CZ entanglement
-    ansatz = TwoLocal(
+    ansatz = create_two_local(
         n_qubits,
         rotation_blocks=["ry", "rz"],
         entanglement_blocks="cz",
@@ -167,7 +168,7 @@ def example_realamplitudes():
     cost_op = create_ising_hamiltonian(n_qubits)
 
     # RealAmplitudes with linear entanglement
-    ansatz = RealAmplitudes(n_qubits, reps=2, entanglement="linear")
+    ansatz = create_real_amplitudes(n_qubits, reps=2)
     print(f"Ansatz: RealAmplitudes")
     print(f"Rotations: RY only (real amplitudes)")
     print(f"Parameters: {ansatz.num_parameters}")
@@ -272,8 +273,8 @@ def example_hgle_class():
     sampler = StatevectorSampler()
 
     ansatzes = {
-        "EfficientSU2": EfficientSU2(n_qubits, reps=1),
-        "RealAmplitudes": RealAmplitudes(n_qubits, reps=1),
+        "EfficientSU2": create_efficient_su2(n_qubits, reps=1),
+        "RealAmplitudes": create_real_amplitudes(n_qubits, reps=1),
         "TwoLocal": TwoLocal(n_qubits, "ry", "cx", reps=1),
     }
 
@@ -316,7 +317,7 @@ def example_maxcut_with_efficientsu2():
     print(f"Edges: {edges}")
 
     # Use EfficientSU2 instead of QAOAAnsatz
-    ansatz = EfficientSU2(n_qubits, reps=2, entanglement="linear")
+    ansatz = create_efficient_su2(n_qubits, reps=2)
     print(f"\nAnsatz: EfficientSU2 (reps=2)")
     print(f"Parameters: {ansatz.num_parameters}")
 
@@ -380,7 +381,7 @@ def comparison_with_exact():
     print(f"\nExact ground state energy: {exact_energy:.6f}")
 
     # HGLE with EfficientSU2
-    ansatz = EfficientSU2(n_qubits, reps=3)  # More layers for better approximation
+    ansatz = create_efficient_su2(n_qubits, reps=3)  # More layers for better approximation
     sampler = StatevectorSampler()
 
     hgle = HGLE(sampler, ansatz, optimizer="adaptive")
@@ -411,7 +412,7 @@ def example_energy_convergence():
     cost_op = create_ising_hamiltonian(n_qubits, J=1.0, h=0.5)
 
     # Use EfficientSU2 ansatz
-    ansatz = EfficientSU2(n_qubits, reps=2)
+    ansatz = create_efficient_su2(n_qubits, reps=2)
     print(f"Ansatz: EfficientSU2 (reps=2)")
     print(f"Parameters: {ansatz.num_parameters}")
 
@@ -505,8 +506,8 @@ def example_convergence_comparison():
     sampler = StatevectorSampler()
 
     ansatzes = {
-        "EfficientSU2": EfficientSU2(n_qubits, reps=2),
-        "RealAmplitudes": RealAmplitudes(n_qubits, reps=2, entanglement="linear"),
+        "EfficientSU2": create_efficient_su2(n_qubits, reps=2),
+        "RealAmplitudes": create_real_amplitudes(n_qubits, reps=2),
         "TwoLocal": TwoLocal(n_qubits, "ry", "cz", reps=2),
     }
 

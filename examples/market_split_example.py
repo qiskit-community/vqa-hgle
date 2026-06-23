@@ -24,9 +24,10 @@ Usage:
 import numpy as np
 from scipy.optimize import minimize
 
-from qiskit.circuit.library import QAOAAnsatz, EfficientSU2
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
+
+from _utils import create_qaoa_ansatz, create_efficient_su2
 
 from qiskit_addon_hgle import (
     HGLE,
@@ -84,7 +85,7 @@ def example_basic_market_split():
 
     # Create Hamiltonian and ansatz
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=2)
+    ansatz = create_qaoa_ansatz(H, reps=2)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -137,7 +138,7 @@ def example_adaptive_market_split():
     print(f"Optimal imbalance: {opt_imbalance}")
 
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=2)
+    ansatz = create_qaoa_ansatz(H, reps=2)
     sampler = StatevectorSampler()
 
     adaptive = AdaptiveHGLE(sampler, ansatz, H)
@@ -183,7 +184,7 @@ def example_market_split_system():
     print(f"\nOptimal imbalance: {opt_imbalance}")
 
     H = system.get_hamiltonian()
-    ansatz = EfficientSU2(system.n_qubits, reps=2)
+    ansatz = create_efficient_su2(system.n_qubits, reps=2)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -232,7 +233,7 @@ def example_multi_start_optimization():
     print(f"Optimal imbalance: {opt_imbalance}")
 
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=3)
+    ansatz = create_qaoa_ansatz(H, reps=3)
     sampler = StatevectorSampler()
 
     best_imbalance = float("inf")
@@ -292,7 +293,7 @@ def example_hgle_class():
     print(f"Optimal imbalance: {opt_imbalance}")
 
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=2)
+    ansatz = create_qaoa_ansatz(H, reps=2)
     sampler = StatevectorSampler()
 
     hgle = HGLE(sampler, ansatz, optimizer="adaptive")
@@ -332,7 +333,7 @@ def example_convergence_tracking():
     print(f"Optimal imbalance: {opt_imbalance}")
 
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=3)
+    ansatz = create_qaoa_ansatz(H, reps=3)
     sampler = StatevectorSampler()
 
     hgle = HGLESampler(
@@ -404,7 +405,7 @@ def example_real_world_scenario():
 
     # Solve with HGLE
     H = market_split_hamiltonian(values)
-    ansatz = QAOAAnsatz(H, reps=3)
+    ansatz = create_qaoa_ansatz(H, reps=3)
     sampler = StatevectorSampler()
 
     # Multiple starts for best result
