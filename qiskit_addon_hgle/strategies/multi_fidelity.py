@@ -267,8 +267,11 @@ class AdaptiveMultiFidelityCompression:
         self._energy_history_pb.append(E_pb)
         self._energy_history_d.append(E_d)
 
-        # Variance Reduction Scores (computed from actual energy history)
-        if len(self._energy_history_d) >= 3:
+        # Variance Reduction Scores
+        # Use schedule-based VRS for early iterations (insufficient data),
+        # then switch to measured variance once we have stable estimates
+        warmup_iters = 15
+        if len(self._energy_history_d) >= warmup_iters:
             # Compute actual variance from recent history
             var_d = estimate_variance_rolling(self._energy_history_d, window_size=10)
             var_svd = estimate_variance_rolling(self._energy_history_svd, window_size=10)
@@ -279,10 +282,11 @@ class AdaptiveMultiFidelityCompression:
             var_svd = max(var_svd, 1e-10)
             var_pb = max(var_pb, 1e-10)
         else:
-            # Default: assume equal variances initially (no bias)
+            # Early phase: use theoretical variance reduction factors
+            # SVD provides ~2x variance reduction, PB similar to direct
             var_d = 1.0
-            var_svd = 1.0
-            var_pb = 1.0
+            var_svd = 0.5  # SVD reduces variance
+            var_pb = 0.9   # PB has slight reduction
 
         vrs_svd = compute_vrs(var_d, var_svd)
         vrs_pb = compute_vrs(var_d, var_pb)
@@ -306,13 +310,15 @@ class AdaptiveMultiFidelityCompression:
         )
         css_d = compute_css(cqs_d, vrs_d, ees, self._lss, self.tau_lss, self.lambda_lss)
 
-        # Convert to weights
+        # Convert to weights with EMA smoothing for stability
         new_weights = compute_weights_from_css(
             (css_svd, css_pb, css_d),
             tau=self.tau_css,
             bounds=self.weight_bounds,
         )
-        self._weights = np.array(new_weights)
+        # Apply exponential moving average to reduce weight oscillation
+        ema_alpha = 0.3  # Lower = more smoothing
+        self._weights = ema_alpha * np.array(new_weights) + (1 - ema_alpha) * self._weights
 
         # Cache diagnostics
         self._cached_diagnostics = MultiFidelityDiagnostics(
