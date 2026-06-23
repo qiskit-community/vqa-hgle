@@ -45,7 +45,8 @@ from qiskit_addon_hgle.utils import maxcut_operator
 class StrategyResult:
     """Results from running optimization with a specific strategy."""
     name: str
-    final_energy: float
+    final_energy: float  # Energy reported by the optimizer (may be compressed estimate)
+    true_energy: float   # Actual quantum expectation value at optimal params
     optimal_params: np.ndarray
     eval_count: int
     total_time: float
@@ -53,6 +54,14 @@ class StrategyResult:
     energy_history: list[float]
     mean_kappa: float
     final_kappa: float
+
+
+def compute_true_energy(ansatz, cost_op, params):
+    """Compute exact expectation value at given parameters."""
+    from qiskit.quantum_info import Statevector
+    bound_circuit = ansatz.assign_parameters(params)
+    state = Statevector(bound_circuit)
+    return state.expectation_value(cost_op).real
 
 
 def create_maxcut_problem(n_qubits: int, edge_density: float = 0.5,
@@ -112,9 +121,13 @@ def evaluate_no_compression(ansatz, cost_op, sampler, x0, max_iter=100):
                       options={"maxiter": max_iter})
     total_time = time.time() - start_time
 
+    # For exact method, reported and true energy are the same
+    true_energy = compute_true_energy(ansatz, cost_op, result.x)
+
     return StrategyResult(
         name="No Compression (Exact)",
         final_energy=result.fun,
+        true_energy=true_energy,
         optimal_params=result.x,
         eval_count=eval_count,
         total_time=total_time,
@@ -138,9 +151,13 @@ def evaluate_with_strategy(strategy, strategy_name, ansatz, cost_op,
     kappa_history = hgle.kappa_history
     energy_history = hgle.energy_history
 
+    # Compute true energy at the found parameters
+    true_energy = compute_true_energy(ansatz, cost_op, result.x)
+
     return StrategyResult(
         name=strategy_name,
         final_energy=result.fun,
+        true_energy=true_energy,
         optimal_params=result.x,
         eval_count=hgle.eval_count,
         total_time=total_time,
@@ -202,7 +219,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
 
     print("1. No Compression (Exact energy)...")
     results["exact"] = evaluate_no_compression(ansatz, cost_op, sampler, x0.copy(), max_iter)
-    print(f"   Energy: {results['exact'].final_energy:.6f}, "
+    print(f"   True Energy: {results['exact'].true_energy:.6f}, "
           f"Time: {results['exact'].total_time:.2f}s\n")
 
     print("2. LeverageCompression (SVD-based, default HGLE)...")
@@ -211,7 +228,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
         "LeverageCompression",
         ansatz, cost_op, sampler, x0.copy(), base_config, max_iter
     )
-    print(f"   Energy: {results['leverage'].final_energy:.6f}, "
+    print(f"   True Energy: {results['leverage'].true_energy:.6f}, "
           f"κ_r: {results['leverage'].mean_kappa:.4f}, "
           f"Time: {results['leverage'].total_time:.2f}s\n")
 
@@ -221,7 +238,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
         "AdaptiveRankCompression",
         ansatz, cost_op, sampler, x0.copy(), base_config, max_iter
     )
-    print(f"   Energy: {results['adaptive'].final_energy:.6f}, "
+    print(f"   True Energy: {results['adaptive'].true_energy:.6f}, "
           f"κ_r: {results['adaptive'].mean_kappa:.4f}, "
           f"Time: {results['adaptive'].total_time:.2f}s\n")
 
@@ -231,7 +248,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
         "ParityBasis (exact)",
         ansatz, cost_op, sampler, x0.copy(), base_config, max_iter
     )
-    print(f"   Energy: {results['parity_exact'].final_energy:.6f}, "
+    print(f"   True Energy: {results['parity_exact'].true_energy:.6f}, "
           f"κ_r: {results['parity_exact'].mean_kappa:.6f}, "
           f"Time: {results['parity_exact'].total_time:.2f}s\n")
 
@@ -241,7 +258,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
         "ParityBasis (smooth)",
         ansatz, cost_op, sampler, x0.copy(), base_config, max_iter
     )
-    print(f"   Energy: {results['parity_smooth'].final_energy:.6f}, "
+    print(f"   True Energy: {results['parity_smooth'].true_energy:.6f}, "
           f"κ_r: {results['parity_smooth'].mean_kappa:.4f}, "
           f"Time: {results['parity_smooth'].total_time:.2f}s\n")
 
@@ -251,7 +268,7 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
         "CachedCompression",
         ansatz, cost_op, sampler, x0.copy(), base_config, max_iter
     )
-    print(f"   Energy: {results['cached'].final_energy:.6f}, "
+    print(f"   True Energy: {results['cached'].true_energy:.6f}, "
           f"κ_r: {results['cached'].mean_kappa:.4f}, "
           f"Time: {results['cached'].total_time:.2f}s\n")
 
@@ -260,26 +277,26 @@ def run_comparison(n_qubits: int = 6, depth: int = 2, weighted: bool = True,
 
 def print_summary_table(results: dict):
     """Print a formatted comparison table."""
-    print(f"\n{'='*90}")
+    print(f"\n{'='*100}")
     print("SUMMARY TABLE")
-    print(f"{'='*90}")
-    print(f"{'Strategy':<25} {'Energy':>12} {'Mean κ_r':>12} {'Final κ_r':>12} "
+    print(f"{'='*100}")
+    print(f"{'Strategy':<25} {'True Energy':>12} {'Compressed':>12} {'Mean κ_r':>10} "
           f"{'Evals':>8} {'Time (s)':>10}")
-    print(f"{'-'*90}")
+    print(f"{'-'*100}")
 
-    exact_energy = results["exact"].final_energy
+    exact_energy = results["exact"].true_energy
 
     for key, r in results.items():
-        energy_gap = r.final_energy - exact_energy
-        print(f"{r.name:<25} {r.final_energy:>12.6f} {r.mean_kappa:>12.6f} "
-              f"{r.final_kappa:>12.6f} {r.eval_count:>8} {r.total_time:>10.2f}")
+        print(f"{r.name:<25} {r.true_energy:>12.6f} {r.final_energy:>12.6f} "
+              f"{r.mean_kappa:>10.6f} {r.eval_count:>8} {r.total_time:>10.2f}")
 
-    print(f"{'-'*90}")
-    print(f"\nReference (exact): {exact_energy:.6f}")
+    print(f"{'-'*100}")
+    print(f"\nReference (optimal reachable): {exact_energy:.6f}")
     print(f"\nNotes:")
-    print(f"  - κ_r = 0 means exact representation (no compression error)")
-    print(f"  - Lower κ_r = more faithful to true objective")
-    print(f"  - ParityBasis (exact) achieves κ_r = 0 by design (Theorem 4.5)")
+    print(f"  - True Energy: Actual quantum expectation value at found parameters")
+    print(f"  - Compressed: Energy estimate reported by HGLE (what optimizer sees)")
+    print(f"  - κ_r = 0 means lossless compression, but does NOT guarantee better optimization")
+    print(f"  - Compare strategies by True Energy, not Compressed energy")
 
 
 def analyze_kappa_behavior(results: dict):
