@@ -455,3 +455,177 @@ class TestMultiFidelityDiagnosticsDataclass:
         assert hasattr(diag, 'css_d')
         assert hasattr(diag, 'weights')
         assert hasattr(diag, 'iteration')
+        # New fields for theory alignment
+        assert hasattr(diag, 'gai_svd_pb')
+        assert hasattr(diag, 'gai_svd_d')
+        assert hasattr(diag, 'gai_pb_d')
+        assert hasattr(diag, 'stagnation_indicator')
+        assert hasattr(diag, 'energy_improvement_rate')
+
+
+class TestComputeGAI:
+    """Tests for Gradient Agreement Index computation."""
+
+    def test_identical_gradients(self):
+        """Identical gradients should have GAI = 1."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
+
+        g1 = np.array([1.0, 2.0, 3.0])
+        g2 = np.array([1.0, 2.0, 3.0])
+        assert compute_gai(g1, g2) == pytest.approx(1.0)
+
+    def test_opposite_gradients(self):
+        """Opposite gradients should have GAI = -1."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
+
+        g1 = np.array([1.0, 0.0])
+        g2 = np.array([-1.0, 0.0])
+        assert compute_gai(g1, g2) == pytest.approx(-1.0)
+
+    def test_orthogonal_gradients(self):
+        """Orthogonal gradients should have GAI = 0."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
+
+        g1 = np.array([1.0, 0.0])
+        g2 = np.array([0.0, 1.0])
+        assert compute_gai(g1, g2) == pytest.approx(0.0)
+
+    def test_similar_gradients(self):
+        """Similar gradients should have high GAI."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
+
+        g1 = np.array([1.0, 0.0])
+        g2 = np.array([0.9, 0.1])
+        gai = compute_gai(g1, g2)
+        assert gai > 0.9
+
+    def test_zero_gradient_handling(self):
+        """Zero gradient should return default GAI = 1."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
+
+        g1 = np.array([0.0, 0.0])
+        g2 = np.array([1.0, 1.0])
+        assert compute_gai(g1, g2) == 1.0
+
+
+class TestStagnationDetection:
+    """Tests for stagnation detection."""
+
+    def test_improving_energy(self):
+        """Improving energy should not trigger stagnation."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_stagnation_indicator
+
+        history = [-1.0, -1.5, -2.0, -2.5, -3.0, -3.5, -4.0, -4.5, -5.0, -5.5]
+        is_stagnating, eir = compute_stagnation_indicator(history)
+        assert not is_stagnating
+        assert eir > 0.01
+
+    def test_flat_energy(self):
+        """Flat energy should trigger stagnation."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_stagnation_indicator
+
+        history = [-5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0]
+        is_stagnating, eir = compute_stagnation_indicator(history)
+        assert is_stagnating
+        assert eir == pytest.approx(0.0)
+
+    def test_slow_improvement(self):
+        """Slow improvement near threshold."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_stagnation_indicator
+
+        history = [-5.0, -5.01, -5.02, -5.03, -5.04, -5.05, -5.06, -5.07, -5.08, -5.09]
+        is_stagnating, eir = compute_stagnation_indicator(
+            history, stagnation_threshold=0.02
+        )
+        # 0.09/5.0 = 0.018, which is < 0.02 threshold
+        assert is_stagnating
+
+    def test_insufficient_history(self):
+        """Short history should not trigger stagnation."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_stagnation_indicator
+
+        history = [-1.0]
+        is_stagnating, eir = compute_stagnation_indicator(history)
+        assert not is_stagnating
+        assert eir == 1.0
+
+
+class TestStagnationShift:
+    """Tests for stagnation-triggered exploration shift."""
+
+    def test_no_shift_when_not_stagnating(self):
+        """Weights should not change when not stagnating."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import apply_stagnation_shift
+
+        weights = (0.3, 0.4, 0.3)
+        new_weights = apply_stagnation_shift(weights, is_stagnating=False)
+        assert new_weights == weights
+
+    def test_shift_toward_exploration(self):
+        """Stagnation should shift weights toward SVD."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import apply_stagnation_shift
+
+        weights = (0.2, 0.4, 0.4)
+        new_weights = apply_stagnation_shift(
+            weights, is_stagnating=True, adaptation_rate=0.5
+        )
+        # Should shift toward (0.7, 0.2, 0.1)
+        assert new_weights[0] > weights[0]  # SVD weight increased
+        assert sum(new_weights) == pytest.approx(1.0)
+
+    def test_adaptation_rate(self):
+        """Higher adaptation rate should cause larger shift."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import apply_stagnation_shift
+
+        weights = (0.2, 0.4, 0.4)
+        new_low = apply_stagnation_shift(weights, True, adaptation_rate=0.1)
+        new_high = apply_stagnation_shift(weights, True, adaptation_rate=0.5)
+        # Higher rate = more shift toward exploration
+        assert new_high[0] > new_low[0]
+
+
+class TestLSSFromEnergyHistory:
+    """Tests for LSS estimation from energy history."""
+
+    def test_smooth_trend(self):
+        """Smooth energy decrease should give high LSS."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_lss_from_energy_history
+
+        # Linear decrease with no noise
+        history = [-float(i) for i in range(20)]
+        lss = compute_lss_from_energy_history(history)
+        assert lss > 5.0  # High smoothness
+
+    def test_noisy_energy(self):
+        """Noisy energy should give lower LSS than smooth energy."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_lss_from_energy_history
+
+        np.random.seed(42)
+        # Smooth trend (no noise)
+        smooth_history = [-float(i) for i in range(20)]
+        lss_smooth = compute_lss_from_energy_history(smooth_history)
+
+        # Add significant noise to trend
+        noisy_history = [-float(i) + np.random.randn() * 5 for i in range(20)]
+        lss_noisy = compute_lss_from_energy_history(noisy_history)
+
+        # Noisy should have lower LSS than smooth
+        assert lss_noisy < lss_smooth
+
+    def test_flat_energy(self):
+        """Flat energy with noise should give low LSS."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_lss_from_energy_history
+
+        np.random.seed(42)
+        history = [-5.0 + np.random.randn() * 0.5 for _ in range(20)]
+        lss = compute_lss_from_energy_history(history)
+        # Near-zero trend with noise = low LSS
+        assert lss < 2.0
+
+    def test_short_history(self):
+        """Short history should return default."""
+        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_lss_from_energy_history
+
+        history = [-1.0, -2.0]
+        lss = compute_lss_from_energy_history(history)
+        assert lss == 1.0  # Default

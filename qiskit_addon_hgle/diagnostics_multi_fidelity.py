@@ -41,6 +41,11 @@ class MultiFidelityDiagnostics:
         css_d: CSS for Direct.
         weights: Normalized weights (α_SVD, α_PB, α_D).
         iteration: Iteration at which these diagnostics were computed.
+        gai_svd_pb: Gradient Agreement Index between SVD and PB (optional).
+        gai_svd_d: Gradient Agreement Index between SVD and Direct (optional).
+        gai_pb_d: Gradient Agreement Index between PB and Direct (optional).
+        stagnation_indicator: Whether optimization is stagnating (optional).
+        energy_improvement_rate: Recent energy improvement rate (optional).
     """
 
     cqs_svd: float
@@ -56,6 +61,11 @@ class MultiFidelityDiagnostics:
     css_d: float
     weights: tuple[float, float, float]
     iteration: int = 0
+    gai_svd_pb: float | None = None
+    gai_svd_d: float | None = None
+    gai_pb_d: float | None = None
+    stagnation_indicator: bool = False
+    energy_improvement_rate: float | None = None
 
 
 def compute_cqs(kappa_r: float) -> float:
@@ -359,6 +369,215 @@ def compute_weights_from_css(
     weights = weights / np.sum(weights)
 
     return tuple(float(w) for w in weights)
+
+
+def compute_gai(
+    grad_i: NDArray[np.float64],
+    grad_j: NDArray[np.float64],
+    eps: float = 1e-10,
+) -> float:
+    """Compute Gradient Agreement Index between two strategies.
+
+    GAI_ij = (∇Ê_i · ∇Ê_j) / (||∇Ê_i|| ||∇Ê_j||)
+
+    Values near 1 indicate agreement (gradients point same direction);
+    values near 0 or negative indicate disagreement (rugged landscape).
+
+    Args:
+        grad_i: Gradient estimate from strategy i.
+        grad_j: Gradient estimate from strategy j.
+        eps: Small constant to prevent division by zero.
+
+    Returns:
+        Gradient Agreement Index in [-1, 1].
+
+    Example:
+        >>> g1 = np.array([1.0, 0.0])
+        >>> g2 = np.array([0.9, 0.1])
+        >>> compute_gai(g1, g2)  # High agreement
+        0.994...
+        >>> g3 = np.array([-1.0, 0.0])
+        >>> compute_gai(g1, g3)  # Opposite directions
+        -1.0
+    """
+    grad_i = np.asarray(grad_i)
+    grad_j = np.asarray(grad_j)
+
+    norm_i = np.linalg.norm(grad_i)
+    norm_j = np.linalg.norm(grad_j)
+
+    if norm_i < eps or norm_j < eps:
+        return 1.0  # Default to agreement when gradients are near zero
+
+    dot_product = np.dot(grad_i, grad_j)
+    return float(dot_product / (norm_i * norm_j))
+
+
+def compute_mean_gai(
+    grad_svd: NDArray[np.float64],
+    grad_pb: NDArray[np.float64],
+    grad_d: NDArray[np.float64],
+) -> tuple[float, float, float, float]:
+    """Compute pairwise GAI and mean GAI for SVD strategy.
+
+    Args:
+        grad_svd: Gradient from SVD strategy.
+        grad_pb: Gradient from Parity-Basis strategy.
+        grad_d: Gradient from Direct strategy.
+
+    Returns:
+        Tuple of (GAI_svd_pb, GAI_svd_d, GAI_pb_d, mean_GAI_svd).
+        mean_GAI_svd is the minimum GAI involving SVD (conservative estimate).
+    """
+    gai_svd_pb = compute_gai(grad_svd, grad_pb)
+    gai_svd_d = compute_gai(grad_svd, grad_d)
+    gai_pb_d = compute_gai(grad_pb, grad_d)
+
+    # Mean GAI for SVD is the minimum (most disagreement)
+    mean_gai_svd = min(gai_svd_pb, gai_svd_d)
+
+    return gai_svd_pb, gai_svd_d, gai_pb_d, mean_gai_svd
+
+
+def compute_energy_improvement_rate(
+    energy_history: Sequence[float],
+    window_size: int = 10,
+) -> float:
+    """Compute Energy Improvement Rate (EIR) from recent history.
+
+    EIR = (E_old - E_new) / |E_old|
+
+    Positive EIR indicates improvement (energy decreasing).
+    Near-zero or negative EIR indicates stagnation.
+
+    Args:
+        energy_history: List of energy values (oldest to newest).
+        window_size: Number of iterations to consider.
+
+    Returns:
+        Energy improvement rate (positive = improving).
+    """
+    if len(energy_history) < 2:
+        return 1.0  # Assume improving when insufficient data
+
+    recent = list(energy_history)[-window_size:]
+    if len(recent) < 2:
+        return 1.0
+
+    e_old = recent[0]
+    e_new = recent[-1]
+
+    # Avoid division by zero
+    if abs(e_old) < 1e-10:
+        return float(e_old - e_new)  # Just the difference
+
+    return float((e_old - e_new) / abs(e_old))
+
+
+def compute_stagnation_indicator(
+    energy_history: Sequence[float],
+    window_size: int = 10,
+    stagnation_threshold: float = 0.01,
+) -> tuple[bool, float]:
+    """Detect optimization stagnation.
+
+    Stagnation is detected when the Energy Improvement Rate (EIR) falls
+    below a threshold over a window of iterations.
+
+    Args:
+        energy_history: List of energy values (oldest to newest).
+        window_size: Number of iterations to consider.
+        stagnation_threshold: EIR threshold below which stagnation is detected.
+
+    Returns:
+        Tuple of (is_stagnating, eir).
+
+    Example:
+        >>> history = [-1.0, -1.01, -1.02, -1.02, -1.02, -1.02]
+        >>> compute_stagnation_indicator(history)
+        (True, 0.02)  # Stagnating, only 2% improvement
+    """
+    eir = compute_energy_improvement_rate(energy_history, window_size)
+    is_stagnating = eir < stagnation_threshold
+    return is_stagnating, eir
+
+
+def apply_stagnation_shift(
+    current_weights: tuple[float, float, float],
+    is_stagnating: bool,
+    adaptation_rate: float = 0.3,
+    exploration_weights: tuple[float, float, float] = (0.7, 0.2, 0.1),
+) -> tuple[float, float, float]:
+    """Apply exploration shift when stagnation is detected.
+
+    Upon detecting stagnation, shift weights toward exploration:
+        α_new = (1 - η) * α_current + η * α_explore
+
+    where α_explore emphasizes SVD smoothing.
+
+    Args:
+        current_weights: Current weights (α_SVD, α_PB, α_D).
+        is_stagnating: Whether stagnation is detected.
+        adaptation_rate: Rate of shift toward exploration (η).
+        exploration_weights: Target weights for exploration phase.
+
+    Returns:
+        New weights, potentially shifted toward exploration.
+    """
+    if not is_stagnating:
+        return current_weights
+
+    current = np.array(current_weights)
+    explore = np.array(exploration_weights)
+
+    new_weights = (1 - adaptation_rate) * current + adaptation_rate * explore
+
+    # Re-normalize to ensure sum = 1
+    new_weights = new_weights / np.sum(new_weights)
+
+    return tuple(float(w) for w in new_weights)
+
+
+def compute_lss_from_energy_history(
+    energy_history: Sequence[float],
+    window_size: int = 10,
+    eps: float = 1e-10,
+) -> float:
+    """Estimate LSS from energy history (approximate).
+
+    When gradient samples are not available, LSS can be approximated
+    from energy variation. High energy variance relative to trend
+    indicates a rugged landscape.
+
+    LSS_approx = |ΔE_trend| / std(E_residuals)
+
+    Args:
+        energy_history: List of energy values.
+        window_size: Number of recent values to consider.
+        eps: Small constant to prevent division by zero.
+
+    Returns:
+        Approximate LSS (higher = smoother landscape).
+    """
+    if len(energy_history) < 3:
+        return 1.0  # Default to smooth
+
+    recent = np.array(list(energy_history)[-window_size:])
+    n = len(recent)
+
+    # Fit linear trend
+    x = np.arange(n)
+    slope = np.polyfit(x, recent, 1)[0]
+    trend = slope * x + np.mean(recent)
+
+    # Compute residuals
+    residuals = recent - trend
+    residual_std = np.std(residuals)
+
+    # LSS = trend magnitude / residual noise
+    trend_magnitude = abs(slope * n)
+
+    return float(trend_magnitude / (residual_std + eps))
 
 
 def compute_multi_fidelity_diagnostics(

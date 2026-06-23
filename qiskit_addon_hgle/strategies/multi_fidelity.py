@@ -26,9 +26,12 @@ from numpy.typing import NDArray
 from ..compression import CompressionResult
 from ..diagnostics_multi_fidelity import (
     MultiFidelityDiagnostics,
+    apply_stagnation_shift,
     compute_cqs,
     compute_css,
     compute_ees,
+    compute_lss_from_energy_history,
+    compute_stagnation_indicator,
     compute_vrs,
     compute_weights_from_css,
     estimate_variance_rolling,
@@ -67,6 +70,14 @@ class AdaptiveMultiFidelityCompression:
         svd_rank: Fixed rank for SVD strategy. None = use rank_fraction.
         parity_rank_mode: "exact" or "top_k" for ParityBasisCompression.
         tau_boltzmann: Boltzmann temperature for energy weighting. Default: 1.0.
+        use_energy_based_ees: Use energy progress in EES (theory-aligned). Default: True.
+        enable_stagnation_detection: Detect and respond to optimization stagnation. Default: True.
+        stagnation_threshold: EIR below which stagnation is detected. Default: 0.01.
+        stagnation_adaptation_rate: Rate of shift toward exploration on stagnation. Default: 0.3.
+        enable_dynamic_lss: Compute LSS from energy history. Default: True.
+        vrs_cap: Maximum VRS value to prevent extreme weights. Default: 5.0.
+        ema_alpha: EMA smoothing factor for weights (0 = no update, 1 = no smoothing). Default: 0.3.
+        warmup_iterations: Iterations before using measured variance. Default: 15.
 
     Example:
         >>> strategy = AdaptiveMultiFidelityCompression()
@@ -85,6 +96,15 @@ class AdaptiveMultiFidelityCompression:
     svd_rank: int | None = None
     parity_rank_mode: str = "exact"
     tau_boltzmann: float = 1.0
+    # Theory-aligned features
+    use_energy_based_ees: bool = True
+    enable_stagnation_detection: bool = True
+    stagnation_threshold: float = 0.01
+    stagnation_adaptation_rate: float = 0.3
+    enable_dynamic_lss: bool = True
+    vrs_cap: float = 5.0
+    ema_alpha: float = 0.3
+    warmup_iterations: int = 15
 
     # Internal state (managed via set_context from handler)
     _weights: NDArray[np.float64] = field(init=False, repr=False)
@@ -100,6 +120,8 @@ class AdaptiveMultiFidelityCompression:
     _cached_diagnostics: MultiFidelityDiagnostics | None = field(
         init=False, repr=False, default=None
     )
+    _is_stagnating: bool = field(init=False, repr=False, default=False)
+    _eir: float = field(init=False, repr=False, default=1.0)
 
     def __post_init__(self) -> None:
         """Initialize internal strategies and state."""
@@ -117,6 +139,8 @@ class AdaptiveMultiFidelityCompression:
         self._lss = 1.0
         self._energy_history = []
         self._cached_diagnostics = None
+        self._is_stagnating = False
+        self._eir = 1.0
 
     def set_context(
         self,
@@ -242,8 +266,12 @@ class AdaptiveMultiFidelityCompression:
     ) -> None:
         """Update weights based on current diagnostic scores.
 
-        Uses the CSS formula from the theoretical framework to compute
-        new weights based on CQS, VRS, EES, and LSS.
+        Theory-aligned implementation using the CSS formula from the
+        theoretical framework with:
+        - Energy-based EES (with safeguards)
+        - Dynamic LSS estimation from energy history
+        - Stagnation detection and exploration shift
+        - VRS from measured variance (after warmup)
 
         Args:
             kappa_r_svd: Residual fraction from SVD.
@@ -252,7 +280,7 @@ class AdaptiveMultiFidelityCompression:
             E_pb: Energy from Parity-Basis strategy.
             E_d: Energy from Direct strategy.
         """
-        # Compression Quality Scores
+        # Compression Quality Scores (Eq. 6.7: CQS = 1 - κ_r)
         cqs_svd = compute_cqs(kappa_r_svd)
         cqs_pb = compute_cqs(kappa_r_pb)
         cqs_d = 1.0
@@ -267,11 +295,8 @@ class AdaptiveMultiFidelityCompression:
         self._energy_history_pb.append(E_pb)
         self._energy_history_d.append(E_d)
 
-        # Variance Reduction Scores
-        # Use schedule-based VRS for early iterations (insufficient data),
-        # then switch to measured variance once we have stable estimates
-        warmup_iters = 15
-        if len(self._energy_history_d) >= warmup_iters:
+        # Variance Reduction Scores (Eq. 6.8: VRS = σ_D² / σ_i²)
+        if len(self._energy_history_d) >= self.warmup_iterations:
             # Compute actual variance from recent history
             var_d = estimate_variance_rolling(self._energy_history_d, window_size=10)
             var_svd = estimate_variance_rolling(self._energy_history_svd, window_size=10)
@@ -283,28 +308,72 @@ class AdaptiveMultiFidelityCompression:
             var_pb = max(var_pb, 1e-10)
         else:
             # Early phase: use theoretical variance reduction factors
-            # SVD provides ~2x variance reduction, PB similar to direct
             var_d = 1.0
-            var_svd = 0.5  # SVD reduces variance
+            var_svd = 0.5  # SVD reduces variance ~2x
             var_pb = 0.9   # PB has slight reduction
 
-        # Cap VRS to prevent extreme values from dominating
-        # VRS > 10 means 10x variance reduction, which is already very strong
-        vrs_cap = 5.0
-        vrs_svd = min(compute_vrs(var_d, var_svd), vrs_cap)
-        vrs_pb = min(compute_vrs(var_d, var_pb), vrs_cap)
+        # Cap VRS to prevent extreme values (practical safeguard)
+        vrs_svd = min(compute_vrs(var_d, var_svd), self.vrs_cap)
+        vrs_pb = min(compute_vrs(var_d, var_pb), self.vrs_cap)
         vrs_d = 1.0
 
-        # Exploration-Exploitation Score (pure iteration-based for stability)
-        # Use a shorter effective budget to ensure transition happens before convergence
-        # Most optimizations converge in 30-60 iterations, so use min(budget, 60)
-        effective_budget = min(self._total_budget, 60)
-        ees = compute_ees(
-            iteration=self._iteration,
-            total_budget=effective_budget,
-        )
+        # Dynamic LSS estimation (Prop. 6.7 approximation from energy history)
+        if self.enable_dynamic_lss and len(self._energy_history) >= 5:
+            self._lss = compute_lss_from_energy_history(
+                self._energy_history, window_size=10
+            )
 
-        # Composite Strategy Scores
+        # Exploration-Exploitation Score (Eq. 6.11)
+        if self.use_energy_based_ees:
+            # Theory formula: EES = σ((E_current - E_best)/ΔE_0 - t/T)
+            # With safeguard: clamp energy_progress to [-1, 1] to prevent extreme EES
+            current_energy = self._energy_history[-1] if self._energy_history else None
+            best_energy = self._best_energy if self._best_energy < float("inf") else None
+            initial_gap = self._initial_energy_gap
+
+            # Safeguard: if current > best (common during noisy optimization),
+            # blend iteration-based and energy-based EES
+            if current_energy is not None and best_energy is not None and initial_gap:
+                energy_progress = (current_energy - best_energy) / max(initial_gap, 1e-10)
+                # Clamp to prevent extreme values when current >> best
+                energy_progress = max(-1.0, min(1.0, energy_progress))
+                if energy_progress > 0.5:
+                    # Mostly use iteration-based when energy is much worse than best
+                    ees = compute_ees(
+                        iteration=self._iteration,
+                        total_budget=self._total_budget,
+                    )
+                else:
+                    ees = compute_ees(
+                        iteration=self._iteration,
+                        total_budget=self._total_budget,
+                        current_energy=current_energy,
+                        best_energy=best_energy,
+                        initial_energy_gap=initial_gap,
+                    )
+            else:
+                ees = compute_ees(
+                    iteration=self._iteration,
+                    total_budget=self._total_budget,
+                )
+        else:
+            # Pure iteration-based (simpler, more stable)
+            effective_budget = min(self._total_budget, 60)
+            ees = compute_ees(
+                iteration=self._iteration,
+                total_budget=effective_budget,
+            )
+
+        # Stagnation detection (Def. 6.15, Prop. 6.16)
+        if self.enable_stagnation_detection and len(self._energy_history) >= 10:
+            self._is_stagnating, self._eir = compute_stagnation_indicator(
+                self._energy_history,
+                window_size=10,
+                stagnation_threshold=self.stagnation_threshold,
+            )
+
+        # Composite Strategy Scores (Eq. 6.12)
+        # CSS_i = CQS_i^(1-EES) * VRS_i^EES * exp(λ·1[LSS<τ]·(1-CQS_i))
         css_svd = compute_css(
             cqs_svd, vrs_svd, ees, self._lss, self.tau_lss, self.lambda_lss
         )
@@ -313,15 +382,27 @@ class AdaptiveMultiFidelityCompression:
         )
         css_d = compute_css(cqs_d, vrs_d, ees, self._lss, self.tau_lss, self.lambda_lss)
 
-        # Convert to weights with EMA smoothing for stability
+        # Convert to weights via softmax (Eq. 6.20)
         new_weights = compute_weights_from_css(
             (css_svd, css_pb, css_d),
             tau=self.tau_css,
             bounds=self.weight_bounds,
         )
-        # Apply exponential moving average to reduce weight oscillation
-        ema_alpha = 0.3  # Lower = more smoothing
-        self._weights = ema_alpha * np.array(new_weights) + (1 - ema_alpha) * self._weights
+
+        # Apply stagnation shift if detected (Prop. 6.16)
+        if self.enable_stagnation_detection and self._is_stagnating:
+            new_weights = apply_stagnation_shift(
+                new_weights,
+                is_stagnating=True,
+                adaptation_rate=self.stagnation_adaptation_rate,
+                exploration_weights=(0.7, 0.2, 0.1),
+            )
+
+        # Apply EMA smoothing for stability (practical enhancement)
+        self._weights = (
+            self.ema_alpha * np.array(new_weights)
+            + (1 - self.ema_alpha) * self._weights
+        )
 
         # Cache diagnostics
         self._cached_diagnostics = MultiFidelityDiagnostics(
@@ -336,8 +417,10 @@ class AdaptiveMultiFidelityCompression:
             css_svd=css_svd,
             css_pb=css_pb,
             css_d=css_d,
-            weights=new_weights,
+            weights=tuple(float(w) for w in self._weights),
             iteration=self._iteration,
+            stagnation_indicator=self._is_stagnating,
+            energy_improvement_rate=self._eir,
         )
 
     def reset(self) -> None:
@@ -349,6 +432,8 @@ class AdaptiveMultiFidelityCompression:
         self._lss = 1.0
         self._energy_history = []
         self._cached_diagnostics = None
+        self._is_stagnating = False
+        self._eir = 1.0
         # Reset per-strategy energy histories
         if hasattr(self, "_energy_history_svd"):
             self._energy_history_svd = []
