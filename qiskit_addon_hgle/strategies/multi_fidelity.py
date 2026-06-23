@@ -288,17 +288,20 @@ class AdaptiveMultiFidelityCompression:
             var_svd = 0.5  # SVD reduces variance
             var_pb = 0.9   # PB has slight reduction
 
-        vrs_svd = compute_vrs(var_d, var_svd)
-        vrs_pb = compute_vrs(var_d, var_pb)
+        # Cap VRS to prevent extreme values from dominating
+        # VRS > 10 means 10x variance reduction, which is already very strong
+        vrs_cap = 5.0
+        vrs_svd = min(compute_vrs(var_d, var_svd), vrs_cap)
+        vrs_pb = min(compute_vrs(var_d, var_pb), vrs_cap)
         vrs_d = 1.0
 
-        # Exploration-Exploitation Score
+        # Exploration-Exploitation Score (pure iteration-based for stability)
+        # Use a shorter effective budget to ensure transition happens before convergence
+        # Most optimizations converge in 30-60 iterations, so use min(budget, 60)
+        effective_budget = min(self._total_budget, 60)
         ees = compute_ees(
             iteration=self._iteration,
-            total_budget=self._total_budget,
-            current_energy=self._energy_history[-1] if self._energy_history else None,
-            best_energy=self._best_energy if self._best_energy < float("inf") else None,
-            initial_energy_gap=self._initial_energy_gap,
+            total_budget=effective_budget,
         )
 
         # Composite Strategy Scores
