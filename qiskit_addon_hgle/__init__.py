@@ -61,15 +61,28 @@ from .features_higher_order import (
 from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
+    AdaptiveMultiFidelityCompression,
+    AdaptiveMultiFidelityConfig,
     AdaptiveRankCompression,
     AdaptiveShotsConfig,
     CachedCompression,
     CompressionStrategy,
+    DirectCompression,
     LayerCollapseConfig,
     LeverageCompression,
     ParityBasisCompression,
     SurrogateConfig,
     WarmstartConfig,
+)
+from .diagnostics_multi_fidelity import (
+    MultiFidelityDiagnostics,
+    compute_cqs,
+    compute_css,
+    compute_ees,
+    compute_lss,
+    compute_multi_fidelity_diagnostics,
+    compute_vrs,
+    compute_weights_from_css,
 )
 from .systems import LABSSystem, MarketSplitSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .transpilation import (
@@ -139,11 +152,23 @@ __all__ = [
     "AdaptiveRankCompression",
     "CachedCompression",
     "ParityBasisCompression",
+    "DirectCompression",
+    "AdaptiveMultiFidelityCompression",
     # Strategy Configuration Classes
     "WarmstartConfig",
     "LayerCollapseConfig",
     "SurrogateConfig",
     "AdaptiveShotsConfig",
+    "AdaptiveMultiFidelityConfig",
+    # Multi-Fidelity Diagnostics
+    "MultiFidelityDiagnostics",
+    "compute_cqs",
+    "compute_vrs",
+    "compute_lss",
+    "compute_ees",
+    "compute_css",
+    "compute_weights_from_css",
+    "compute_multi_fidelity_diagnostics",
     # Problem-Specific Systems
     "SystemDefinition",
     "MaxCutSystem",
