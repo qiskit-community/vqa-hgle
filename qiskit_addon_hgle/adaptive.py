@@ -13,7 +13,9 @@ from .diagnostics import HESDiagnostics
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies.adaptive_rank import AdaptiveRankCompression
 from .strategies.base import CompressionStrategy
+from .strategies.configs import AdaptiveMultiFidelityConfig
 from .strategies.leverage import LeverageCompression
+from .strategies.multi_fidelity import AdaptiveMultiFidelityCompression
 
 
 @dataclass
@@ -29,6 +31,11 @@ class AdaptiveConfig:
         scs_critical: Critical SCS threshold.
         wcs_critical: Critical WCS threshold.
         sss_critical: Critical SSS threshold.
+        use_multi_fidelity: Whether to use adaptive multi-fidelity compression.
+            When True, uses AdaptiveMultiFidelityCompression as the strategy,
+            which dynamically combines SVD, Parity-Basis, and Direct estimation.
+        multi_fidelity_config: Configuration for multi-fidelity compression.
+            Only used when use_multi_fidelity=True.
     """
 
     threshold_standard: float = 0.5
@@ -39,6 +46,8 @@ class AdaptiveConfig:
     scs_critical: float = 0.2
     wcs_critical: float = 0.2
     sss_critical: float = 0.1
+    use_multi_fidelity: bool = False
+    multi_fidelity_config: AdaptiveMultiFidelityConfig | None = None
 
 
 class AdaptiveHGLE:
@@ -157,12 +166,34 @@ class AdaptiveHGLE:
 
     def _standard_config(self) -> tuple[HGLEConfig, CompressionStrategy]:
         """Standard HGLE configuration for HES ≥ 0.5."""
-        config = HGLEConfig(
-            rank_fraction=0.5,
-            n_samples=1024,
-            tau=1.0,
-        )
-        strategy = LeverageCompression()
+        strategy: CompressionStrategy
+
+        if self._config.use_multi_fidelity:
+            mf_config = self._config.multi_fidelity_config or AdaptiveMultiFidelityConfig()
+            strategy = AdaptiveMultiFidelityCompression(
+                initial_weights=mf_config.initial_weights,
+                weight_bounds=mf_config.weight_bounds,
+                tau_css=mf_config.tau_css,
+                lambda_lss=mf_config.lambda_lss,
+                tau_lss=mf_config.tau_lss,
+                svd_rank=mf_config.svd_rank,
+                parity_rank_mode=mf_config.parity_rank_mode,
+                tau_boltzmann=mf_config.tau_boltzmann,
+            )
+            config = HGLEConfig(
+                rank_fraction=0.5,
+                n_samples=1024,
+                tau=1.0,
+                multi_fidelity=mf_config,
+            )
+        else:
+            strategy = LeverageCompression()
+            config = HGLEConfig(
+                rank_fraction=0.5,
+                n_samples=1024,
+                tau=1.0,
+            )
+
         return config, strategy
 
     def _tuned_config(self) -> tuple[HGLEConfig, CompressionStrategy]:
@@ -172,11 +203,26 @@ class AdaptiveHGLE:
         rank_fraction = 0.5
         n_samples = 1024
         tau = 1.0
-        strategy: CompressionStrategy = LeverageCompression()
+        strategy: CompressionStrategy
 
-        if diag.scs < 0.4:
-            rank_fraction = 0.7
-            strategy = AdaptiveRankCompression(kappa_threshold=0.2)
+        if self._config.use_multi_fidelity:
+            mf_config = self._config.multi_fidelity_config or AdaptiveMultiFidelityConfig()
+            strategy = AdaptiveMultiFidelityCompression(
+                initial_weights=mf_config.initial_weights,
+                weight_bounds=mf_config.weight_bounds,
+                tau_css=mf_config.tau_css,
+                lambda_lss=mf_config.lambda_lss,
+                tau_lss=mf_config.tau_lss,
+                svd_rank=mf_config.svd_rank,
+                parity_rank_mode=mf_config.parity_rank_mode,
+                tau_boltzmann=mf_config.tau_boltzmann,
+            )
+        else:
+            strategy = LeverageCompression()
+
+            if diag.scs < 0.4:
+                rank_fraction = 0.7
+                strategy = AdaptiveRankCompression(kappa_threshold=0.2)
 
         if diag.wcs < 0.35:
             tau = 0.5
@@ -187,22 +233,46 @@ class AdaptiveHGLE:
         if diag.eds < 0.4:
             n_samples = max(n_samples, 2048)
 
+        mf_cfg = self._config.multi_fidelity_config if self._config.use_multi_fidelity else None
         config = HGLEConfig(
             rank_fraction=rank_fraction,
             n_samples=n_samples,
             tau=tau,
+            multi_fidelity=mf_cfg,
         )
 
         return config, strategy
 
     def _aggressive_config(self) -> tuple[HGLEConfig, CompressionStrategy]:
         """Aggressive HGLE configuration for HES ∈ [0.25, 0.35)."""
-        config = HGLEConfig(
-            rank_fraction=0.8,
-            n_samples=4096,
-            tau=0.3,
-        )
-        strategy = AdaptiveRankCompression(kappa_threshold=0.15, max_rank=100)
+        strategy: CompressionStrategy
+
+        if self._config.use_multi_fidelity:
+            mf_config = self._config.multi_fidelity_config or AdaptiveMultiFidelityConfig()
+            strategy = AdaptiveMultiFidelityCompression(
+                initial_weights=mf_config.initial_weights,
+                weight_bounds=mf_config.weight_bounds,
+                tau_css=mf_config.tau_css,
+                lambda_lss=mf_config.lambda_lss,
+                tau_lss=mf_config.tau_lss,
+                svd_rank=mf_config.svd_rank,
+                parity_rank_mode=mf_config.parity_rank_mode,
+                tau_boltzmann=mf_config.tau_boltzmann,
+            )
+            config = HGLEConfig(
+                rank_fraction=0.8,
+                n_samples=4096,
+                tau=0.3,
+                multi_fidelity=mf_config,
+            )
+        else:
+            strategy = AdaptiveRankCompression(kappa_threshold=0.15, max_rank=100)
+            config = HGLEConfig(
+                rank_fraction=0.8,
+                n_samples=4096,
+                tau=0.3,
+            )
+
         return config, strategy
 
     def _warn_low_hes(self) -> None:

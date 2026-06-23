@@ -188,3 +188,91 @@ class TestAdaptiveHGLEWithOptimizer:
 
         assert result.x is not None
         assert adaptive.is_initialized
+
+
+class TestAdaptiveHGLEMultiFidelity:
+    """Test AdaptiveHGLE with multi-fidelity compression."""
+
+    def test_use_multi_fidelity_flag(self):
+        """use_multi_fidelity=True should use AdaptiveMultiFidelityCompression."""
+        from qiskit_addon_hgle import AdaptiveConfig, AdaptiveMultiFidelityConfig
+        from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
+
+        config = AdaptiveConfig(
+            use_multi_fidelity=True,
+            multi_fidelity_config=AdaptiveMultiFidelityConfig(
+                initial_weights=(0.4, 0.3, 0.3),
+            ),
+        )
+
+        # Build the test infrastructure
+        import numpy as np
+        from qiskit.circuit.library import QAOAAnsatz
+        from qiskit.primitives import StatevectorSampler
+        from qiskit.quantum_info import SparsePauliOp
+
+        n_qubits = 4
+        cost_op = SparsePauliOp.from_list([
+            ("IIII", 2.0),
+            ("ZZII", -0.5),
+            ("IZZI", -0.5),
+            ("IIZZ", -0.5),
+            ("ZIIZ", -0.5),
+        ])
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        from qiskit_addon_hgle import AdaptiveHGLE
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op, config=config)
+
+        params = np.array([0.5, 0.5])
+        _ = adaptive.evaluate(params)
+
+        # Check that multi-fidelity strategy is used
+        assert isinstance(adaptive._hgle_sampler._strategy, AdaptiveMultiFidelityCompression)
+
+    def test_multi_fidelity_weights_evolve(self):
+        """Weights should evolve when using multi-fidelity with AdaptiveHGLE."""
+        from qiskit_addon_hgle import AdaptiveConfig, AdaptiveMultiFidelityConfig
+
+        config = AdaptiveConfig(
+            use_multi_fidelity=True,
+            multi_fidelity_config=AdaptiveMultiFidelityConfig(
+                initial_weights=(0.5, 0.3, 0.2),
+                total_budget=10,
+            ),
+        )
+
+        import numpy as np
+        from qiskit.circuit.library import QAOAAnsatz
+        from qiskit.primitives import StatevectorSampler
+        from qiskit.quantum_info import SparsePauliOp
+
+        n_qubits = 4
+        cost_op = SparsePauliOp.from_list([
+            ("IIII", 2.0),
+            ("ZZII", -0.5),
+            ("IZZI", -0.5),
+            ("IIZZ", -0.5),
+            ("ZIIZ", -0.5),
+        ])
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+
+        from qiskit_addon_hgle import AdaptiveHGLE
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op, config=config)
+
+        params = np.array([0.5, 0.5])
+        _ = adaptive.evaluate(params)
+
+        initial_weights = adaptive._hgle_sampler._strategy.weights
+
+        # Run several evaluations with context updates
+        for i in range(5):
+            adaptive._hgle_sampler._strategy.set_context(iteration=i, total_budget=10)
+            _ = adaptive.evaluate(params + np.random.randn(2) * 0.1)
+
+        final_weights = adaptive._hgle_sampler._strategy.weights
+
+        # Weights should change over iterations
+        assert initial_weights != final_weights
