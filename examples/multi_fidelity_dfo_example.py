@@ -118,6 +118,81 @@ class MultiFidelityObjective:
         return result.energy
 
 
+def run_vanilla_qaoa(
+    ansatz,
+    cost_op,
+    sampler,
+    n_samples: int,
+    max_evals: int,
+    x0,
+) -> Result:
+    """Run vanilla QAOA without HGLE compression (baseline)."""
+    from qiskit.circuit import ClassicalRegister
+    from scipy.optimize import minimize
+
+    # Add measurement to ansatz if needed
+    n_qubits = ansatz.num_qubits
+    measured_ansatz = ansatz.copy()
+    if measured_ansatz.num_clbits == 0:
+        cr = ClassicalRegister(n_qubits, "meas")
+        measured_ansatz.add_register(cr)
+        measured_ansatz.measure(range(n_qubits), range(n_qubits))
+
+    eval_count = [0]
+    trajectory = []
+
+    def objective(params):
+        eval_count[0] += 1
+        bound_circuit = measured_ansatz.assign_parameters(params)
+        job = sampler.run([bound_circuit], shots=n_samples)
+        result = job.result()[0]
+
+        # Extract counts
+        counts_data = result.data
+        counts = None
+        for attr in ["meas", "c", "cr"]:
+            if hasattr(counts_data, attr):
+                bit_array = getattr(counts_data, attr)
+                if hasattr(bit_array, "get_counts"):
+                    counts = bit_array.get_counts()
+                    break
+
+        if counts is None:
+            raise ValueError("Could not extract counts")
+
+        # Compute expectation value
+        total_shots = sum(counts.values())
+        exp_val = 0.0
+        for bitstring, count in counts.items():
+            state_energy = 0.0
+            for term, coeff in zip(cost_op.paulis, cost_op.coeffs):
+                term_str = str(term)
+                parity = 0
+                for i, op in enumerate(reversed(term_str)):
+                    if op == "Z":
+                        if i < len(bitstring) and bitstring[len(bitstring) - 1 - i] == "1":
+                            parity ^= 1
+                state_energy += coeff * ((-1) ** parity)
+            exp_val += count * state_energy.real / total_shots
+
+        trajectory.append(exp_val)
+        return exp_val
+
+    start = time.time()
+    result = minimize(objective, x0.copy(), method="COBYLA", options={"maxiter": max_evals})
+    runtime = time.time() - start
+
+    true_energy = compute_true_energy(result.x, ansatz, cost_op)
+
+    return Result(
+        method="Vanilla QAOA (COBYLA)",
+        final_energy=result.fun,
+        true_energy=true_energy,
+        n_evals=eval_count[0],
+        runtime=runtime,
+    )
+
+
 def run_dfo_with_multi_fidelity(
     ansatz,
     cost_op,
@@ -280,15 +355,22 @@ def main():
 
     results = []
 
-    # 1. DFO + SVD (baseline)
-    print("\n[1/2] Running DFO + SVD (baseline)...")
+    # 1. Vanilla QAOA (no compression, COBYLA optimizer)
+    print("\n[1/3] Running Vanilla QAOA (COBYLA, no compression)...")
+    result_vanilla = run_vanilla_qaoa(ansatz, cost_op, sampler, n_samples, max_evals, x0)
+    results.append(result_vanilla)
+    print(f"      Final energy: {result_vanilla.final_energy:.4f}")
+    print(f"      True energy: {result_vanilla.true_energy:.4f}")
+
+    # 2. DFO + SVD (HGLE baseline)
+    print("\n[2/3] Running DFO + SVD (HGLE baseline)...")
     result_svd = run_dfo_with_svd(ansatz, cost_op, sampler, n_samples, max_evals, x0)
     results.append(result_svd)
     print(f"      Final energy: {result_svd.final_energy:.4f}")
     print(f"      True energy: {result_svd.true_energy:.4f}")
 
-    # 2. DFO + Multi-Fidelity
-    print("\n[2/2] Running DFO + Multi-Fidelity...")
+    # 3. DFO + Multi-Fidelity
+    print("\n[3/3] Running DFO + Multi-Fidelity...")
     result_mf = run_dfo_with_multi_fidelity(ansatz, cost_op, sampler, n_samples, max_evals, x0)
     results.append(result_mf)
     print(f"      Final energy: {result_mf.final_energy:.4f}")
@@ -313,11 +395,16 @@ def main():
     print("ANALYSIS")
     print("=" * 80)
 
-    diff = result_svd.true_energy - result_mf.true_energy
-    if diff > 0:
-        print(f"\nMulti-Fidelity outperformed SVD by {diff:.4f} (true energy)")
-    else:
-        print(f"\nSVD outperformed Multi-Fidelity by {-diff:.4f} (true energy)")
+    best_result = min(results, key=lambda r: r.true_energy)
+    print(f"\nBest method (by true energy): {best_result.method}")
+    print(f"Best true energy: {best_result.true_energy:.4f}")
+
+    print(f"\nMulti-Fidelity vs others (true energy):")
+    for r in results:
+        if r.method != "DFO + Multi-Fidelity":
+            diff = r.true_energy - result_mf.true_energy
+            better = "✓ better" if diff > 0 else "✗ worse" if diff < 0 else "= same"
+            print(f"  vs {r.method}: {diff:+.4f} ({better})")
 
     # Weight transition analysis
     if result_mf.weight_history:
