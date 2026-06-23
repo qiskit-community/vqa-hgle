@@ -25,6 +25,7 @@ from . import _layer_collapse  # noqa: F401
 from . import _warmstart  # noqa: F401
 from . import _surrogate  # noqa: F401
 from . import _adaptive_shots  # noqa: F401
+from . import _multi_fidelity_handler  # noqa: F401
 
 if TYPE_CHECKING:
     from ..sampler import HGLEConfig, HGLEEvaluation
@@ -100,7 +101,7 @@ class _StrategyPipeline:
             hints = {}
 
         # Check each field that could be a strategy config
-        strategy_fields = ["warmstart", "layer_collapse", "surrogate", "adaptive_shots"]
+        strategy_fields = ["warmstart", "layer_collapse", "surrogate", "adaptive_shots", "multi_fidelity"]
 
         for field_name in strategy_fields:
             if field_name not in hints:

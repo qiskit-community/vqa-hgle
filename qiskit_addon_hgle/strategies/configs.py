@@ -110,3 +110,59 @@ class AdaptiveShotsConfig:
     min_shots_per_probe: int = 32
     importance_exponent: float = 1.0
     distance_decay: float = 2.0
+
+
+@dataclass
+class AdaptiveMultiFidelityConfig:
+    """Configuration for adaptive multi-fidelity compression.
+
+    Implements the affine combination strategy from the theoretical framework,
+    dynamically weighting SVD, Parity-Basis, and Direct estimators based on
+    diagnostic scores (CQS, VRS, LSS, EES, CSS).
+
+    The affine combination is:
+        E_aff = α₁·E_SVD + α₂·E_PB + α₃·E_D
+
+    Weights adapt based on optimization phase:
+    - Early (exploration): Higher α₁ for variance reduction via SVD
+    - Late (exploitation): Higher α₃ for unbiased Direct estimates
+    - Rugged landscapes: Higher fidelity strategies boosted
+
+    Reference: adaptive_compression_theory document, Section 6.
+
+    Attributes:
+        initial_weights: Starting weights (α_SVD, α_PB, α_D). Should sum to 1.
+        weight_bounds: (α_min, α_max) to prevent extreme weight allocations.
+        tau_css: Temperature for CSS-to-weights softmax conversion. Higher values
+            produce more uniform weights.
+        lambda_lss: Landscape sensitivity parameter. Higher values increase the
+            penalty for low-fidelity strategies on rugged landscapes.
+        tau_lss: LSS threshold separating rugged from smooth landscapes. Values
+            below this are considered rugged.
+        total_budget: Total planned iterations for EES computation. Set this to
+            your expected optimization budget for accurate phase detection.
+        score_update_interval: Iterations between full diagnostic score updates.
+            Set to 1 for continuous adaptation, higher for efficiency.
+        svd_rank: Fixed rank for SVD strategy. None uses rank_fraction.
+        parity_rank_mode: "exact" (zero residual) or "top_k" (controlled smoothing)
+            for ParityBasisCompression.
+        tau_boltzmann: Boltzmann temperature for energy weighting in Direct and
+            Parity-Basis strategies.
+        estimate_lss: Whether to compute LSS from gradient samples. Expensive but
+            enables landscape-aware adaptation. Default: False.
+        fallback_threshold_qubits: Problem sizes below this use fixed strategy
+            instead of adaptive (small problems don't benefit from adaptation).
+    """
+
+    initial_weights: tuple[float, float, float] = (0.5, 0.3, 0.2)
+    weight_bounds: tuple[float, float] = (0.05, 0.8)
+    tau_css: float = 1.0
+    lambda_lss: float = 1.0
+    tau_lss: float = 1.0
+    total_budget: int = 100
+    score_update_interval: int = 1
+    svd_rank: int | None = None
+    parity_rank_mode: str = "exact"
+    tau_boltzmann: float = 1.0
+    estimate_lss: bool = False
+    fallback_threshold_qubits: int = 8

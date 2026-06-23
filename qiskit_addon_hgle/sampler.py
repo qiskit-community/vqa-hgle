@@ -21,6 +21,7 @@ from .features_higher_order import (
 from .strategies._pipeline import _StrategyPipeline
 from .strategies.base import CompressionStrategy
 from .strategies.configs import (
+    AdaptiveMultiFidelityConfig,
     AdaptiveShotsConfig,
     LayerCollapseConfig,
     SurrogateConfig,
@@ -80,6 +81,8 @@ class HGLEConfig:
         layer_collapse: Fix early QAOA layers to universal values.
         surrogate: Enable GP-based probe screening.
         adaptive_shots: Enable variance-aware shot allocation.
+        multi_fidelity: Enable adaptive multi-fidelity compression combining
+            SVD, Parity-Basis, and Direct estimation with dynamic weights.
     """
 
     # Core settings (unchanged)
@@ -94,6 +97,7 @@ class HGLEConfig:
     layer_collapse: LayerCollapseConfig | None = None
     surrogate: SurrogateConfig | None = None
     adaptive_shots: AdaptiveShotsConfig | None = None
+    multi_fidelity: AdaptiveMultiFidelityConfig | None = None
 
 
 @dataclass
