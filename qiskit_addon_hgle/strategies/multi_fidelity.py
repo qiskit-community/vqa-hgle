@@ -96,12 +96,13 @@ class AdaptiveMultiFidelityCompression:
     svd_rank: int | None = None
     parity_rank_mode: str = "exact"
     tau_boltzmann: float = 1.0
-    # Theory-aligned features
-    use_energy_based_ees: bool = True
-    enable_stagnation_detection: bool = True
+    # Theory-aligned features (defaults tuned for stability)
+    # Set to True to enable full theory-aligned behavior
+    use_energy_based_ees: bool = False  # Pure iteration-based is more stable
+    enable_stagnation_detection: bool = False  # Can interfere with natural transitions
     stagnation_threshold: float = 0.01
     stagnation_adaptation_rate: float = 0.3
-    enable_dynamic_lss: bool = True
+    enable_dynamic_lss: bool = False  # Energy-based LSS is noisy
     vrs_cap: float = 5.0
     ema_alpha: float = 0.3
     warmup_iterations: int = 15
@@ -365,12 +366,21 @@ class AdaptiveMultiFidelityCompression:
             )
 
         # Stagnation detection (Def. 6.15, Prop. 6.16)
-        if self.enable_stagnation_detection and len(self._energy_history) >= 10:
+        # Only check stagnation after sufficient iterations and in late optimization
+        # (stagnation shift in early phase would conflict with natural exploration)
+        if (
+            self.enable_stagnation_detection
+            and len(self._energy_history) >= 15
+            and ees < 0.5  # Only in exploitation phase
+        ):
             self._is_stagnating, self._eir = compute_stagnation_indicator(
                 self._energy_history,
                 window_size=10,
                 stagnation_threshold=self.stagnation_threshold,
             )
+        else:
+            self._is_stagnating = False
+            self._eir = 1.0
 
         # Composite Strategy Scores (Eq. 6.12)
         # CSS_i = CQS_i^(1-EES) * VRS_i^EES * exp(λ·1[LSS<τ]·(1-CQS_i))
