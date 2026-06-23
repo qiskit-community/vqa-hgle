@@ -314,7 +314,7 @@ def run_hgle_surrogate(
     # Configure surrogate with improved settings
     surrogate_config = SurrogateConfig(
         n_initial=15,  # More initial samples for GP training
-        capacity=50,
+        max_training_points=50,
         kernel_lengthscale=3.14,  # Appropriate for [-π, π]
         learn_hyperparameters=True,
         skip_confidence=0.90,
