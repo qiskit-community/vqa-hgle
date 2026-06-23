@@ -12,10 +12,9 @@ deprecated classes when necessary.
 import warnings
 
 # Suppress known Qiskit deprecation warnings for NLocal classes
-# These are transitional warnings - replacement APIs may not be available yet
+# These warnings appear when using fallback to old class APIs on older Qiskit versions
 warnings.filterwarnings("ignore", message=".*NLocal.*deprecated.*", category=DeprecationWarning)
 warnings.filterwarnings("ignore", message=".*BlueprintCircuit.*deprecated.*", category=DeprecationWarning)
-warnings.filterwarnings("ignore", message=".*TwoLocal.*deprecated.*", category=DeprecationWarning)
 
 
 def create_qaoa_ansatz(cost_op, reps):
@@ -84,7 +83,7 @@ def create_real_amplitudes(n_qubits, reps):
 
 
 def create_two_local(n_qubits, rotation_blocks, entanglement_blocks, entanglement, reps):
-    """Create TwoLocal ansatz using the non-deprecated API.
+    """Create TwoLocal-style ansatz using the non-deprecated n_local API.
 
     Args:
         n_qubits: Number of qubits.
@@ -97,9 +96,9 @@ def create_two_local(n_qubits, rotation_blocks, entanglement_blocks, entanglemen
         A parameterized quantum circuit.
     """
     try:
-        # Use new function API (Qiskit 2.1+)
-        from qiskit.circuit.library import two_local
-        return two_local(
+        # Use new n_local function API (Qiskit 2.1+)
+        from qiskit.circuit.library import n_local
+        return n_local(
             n_qubits,
             rotation_blocks=rotation_blocks,
             entanglement_blocks=entanglement_blocks,
