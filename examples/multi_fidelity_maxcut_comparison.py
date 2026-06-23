@@ -29,9 +29,10 @@ import numpy as np
 from scipy.optimize import minimize
 
 # Qiskit imports
+from qiskit import transpile
 from qiskit.circuit.library import QAOAAnsatz
-from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
+from qiskit_aer.primitives import SamplerV2 as AerSampler
 
 # HGLE imports
 from qiskit_addon_hgle import (
@@ -132,7 +133,7 @@ def compute_true_energy(
 def run_vanilla_qaoa(
     ansatz: QAOAAnsatz,
     cost_op: SparsePauliOp,
-    sampler: StatevectorSampler,
+    sampler: AerSampler,
     n_samples: int,
     maxiter: int,
     x0: np.ndarray,
@@ -212,7 +213,7 @@ def run_vanilla_qaoa(
 def run_hgle_optimization(
     ansatz: QAOAAnsatz,
     cost_op: SparsePauliOp,
-    sampler: StatevectorSampler,
+    sampler: AerSampler,
     config: HGLEConfig,
     strategy,
     maxiter: int,
@@ -329,14 +330,15 @@ def main():
     print(f"  - Graph edges: {len(edges)}")
     print(f"  - Hamiltonian terms: {len(cost_op)}")
 
-    # Create ansatz
-    ansatz = QAOAAnsatz(cost_op, reps=p)
+    # Create ansatz and decompose for Aer compatibility
+    ansatz_raw = QAOAAnsatz(cost_op, reps=p)
+    ansatz = transpile(ansatz_raw, basis_gates=["cx", "u3", "u2", "u1", "id", "x", "y", "z", "h", "s", "t", "rz", "rx", "ry"])
     n_params = ansatz.num_parameters
 
     print(f"  - Parameters: {n_params}")
 
-    # Create sampler
-    sampler = StatevectorSampler()
+    # Create sampler (using Aer for realistic shot noise simulation)
+    sampler = AerSampler()
 
     # Random initial parameters
     x0 = np.random.uniform(-np.pi, np.pi, n_params)

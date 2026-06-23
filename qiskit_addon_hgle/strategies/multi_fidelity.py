@@ -257,18 +257,32 @@ class AdaptiveMultiFidelityCompression:
         cqs_pb = compute_cqs(kappa_r_pb)
         cqs_d = 1.0
 
-        # Variance Reduction Scores (estimated from energy history)
-        if len(self._energy_history) >= 5:
-            var_d = estimate_variance_rolling(self._energy_history, window_size=10)
-            # Estimate relative variances from energy spread
-            # SVD typically has lower variance due to smoothing
-            var_svd = var_d * 0.5  # Heuristic: SVD reduces variance by ~50%
-            var_pb = var_d * 0.9  # Parity-Basis has slight reduction
+        # Track per-strategy energy history for variance estimation
+        if not hasattr(self, "_energy_history_svd"):
+            self._energy_history_svd: list[float] = []
+            self._energy_history_pb: list[float] = []
+            self._energy_history_d: list[float] = []
+
+        self._energy_history_svd.append(E_svd)
+        self._energy_history_pb.append(E_pb)
+        self._energy_history_d.append(E_d)
+
+        # Variance Reduction Scores (computed from actual energy history)
+        if len(self._energy_history_d) >= 3:
+            # Compute actual variance from recent history
+            var_d = estimate_variance_rolling(self._energy_history_d, window_size=10)
+            var_svd = estimate_variance_rolling(self._energy_history_svd, window_size=10)
+            var_pb = estimate_variance_rolling(self._energy_history_pb, window_size=10)
+
+            # Ensure non-zero variance for numerical stability
+            var_d = max(var_d, 1e-10)
+            var_svd = max(var_svd, 1e-10)
+            var_pb = max(var_pb, 1e-10)
         else:
-            # Default: assume SVD has good variance reduction
+            # Default: assume equal variances initially (no bias)
             var_d = 1.0
-            var_svd = 0.4
-            var_pb = 0.9
+            var_svd = 1.0
+            var_pb = 1.0
 
         vrs_svd = compute_vrs(var_d, var_svd)
         vrs_pb = compute_vrs(var_d, var_pb)
@@ -326,6 +340,11 @@ class AdaptiveMultiFidelityCompression:
         self._lss = 1.0
         self._energy_history = []
         self._cached_diagnostics = None
+        # Reset per-strategy energy histories
+        if hasattr(self, "_energy_history_svd"):
+            self._energy_history_svd = []
+            self._energy_history_pb = []
+            self._energy_history_d = []
 
     @property
     def weights(self) -> tuple[float, float, float]:
