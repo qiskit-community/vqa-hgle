@@ -18,8 +18,7 @@ Usage:
 import numpy as np
 from scipy.optimize import minimize
 
-from qiskit.circuit.library import QAOAAnsatz, EfficientSU2
-from qiskit.primitives import StatevectorSampler
+from qiskit.circuit.library import QAOAAnsatz
 from qiskit.quantum_info import SparsePauliOp, Statevector
 
 from qiskit_addon_hgle import (
@@ -29,6 +28,27 @@ from qiskit_addon_hgle import (
     HGLESampler,
 )
 from qiskit_addon_hgle.systems import MISSystem
+
+
+def get_sampler(use_aer=False):
+    """Get a sampler for QAOA circuits.
+
+    Args:
+        use_aer: If True, try to use AerSampler (requires decomposed circuits).
+                 If False, use StatevectorSampler which handles QAOAAnsatz directly.
+
+    Note: QAOAAnsatz uses matrix exponentials that AerSampler doesn't understand
+    directly. For AerSampler, circuits must be decomposed first.
+    StatevectorSampler handles QAOAAnsatz natively without decomposition.
+    """
+    if use_aer:
+        try:
+            from qiskit_aer.primitives import SamplerV2 as AerSampler
+            return AerSampler()
+        except ImportError:
+            pass
+    from qiskit.primitives import StatevectorSampler
+    return StatevectorSampler()
 
 
 def create_mis_hamiltonian(
@@ -131,22 +151,23 @@ def example_triangle_graph():
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
-    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    ansatz = QAOAAnsatz(cost_op, reps=2)
-    sampler = StatevectorSampler()
+    # Higher penalty ensures constraint satisfaction
+    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=4.0)
+    ansatz = QAOAAnsatz(cost_op, reps=3)
+    sampler = get_sampler()
 
     hgle = HGLESampler(
         sampler,
         ansatz,
         cost_op,
-        config=HGLEConfig(n_samples=512, rank=4, track_diagnostics=True),
+        config=HGLEConfig(n_samples=1024, rank=5, track_diagnostics=True),
     )
 
     np.random.seed(42)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
     print(f"\nOptimizing with COBYLA...")
-    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
+    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 150})
 
     # Analyze solution
     opt_circuit = ansatz.assign_parameters(result.x)
@@ -185,9 +206,10 @@ def example_star_graph():
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
-    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    ansatz = QAOAAnsatz(cost_op, reps=2)
-    sampler = StatevectorSampler()
+    # Higher penalty for constraint satisfaction
+    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
+    ansatz = QAOAAnsatz(cost_op, reps=3)
+    sampler = get_sampler()
 
     adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
 
@@ -195,7 +217,7 @@ def example_star_graph():
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
     print(f"\nOptimizing with AdaptiveHGLE...")
-    result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 150})
+    result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 200})
 
     opt_circuit = ansatz.assign_parameters(result.x)
     sv = Statevector(opt_circuit)
@@ -231,22 +253,24 @@ def example_cycle_graph():
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
+    # Use QAOAAnsatz - it's specifically designed for combinatorial optimization
+    # and encodes the problem structure in the mixer/cost operators
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    ansatz = EfficientSU2(n_qubits, reps=2)
-    sampler = StatevectorSampler()
+    ansatz = QAOAAnsatz(cost_op, reps=3)  # Deeper circuit for better exploration
+    sampler = get_sampler()
 
     hgle = HGLESampler(
         sampler,
         ansatz,
         cost_op,
-        config=HGLEConfig(n_samples=1024, rank=8, track_diagnostics=True),
+        config=HGLEConfig(n_samples=1024, rank=10, track_diagnostics=True),
     )
 
     np.random.seed(123)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-    print(f"\nOptimizing with EfficientSU2 ansatz...")
-    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 150})
+    print(f"\nOptimizing with QAOAAnsatz (depth=3)...")
+    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 200})
 
     opt_circuit = ansatz.assign_parameters(result.x)
     sv = Statevector(opt_circuit)
@@ -291,11 +315,12 @@ def example_random_graph():
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
-    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
+    # Higher penalty for constraint satisfaction on denser graph
+    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
 
-    # Use HGLE class for complete solution
-    ansatz = EfficientSU2(n_qubits, reps=2)
-    sampler = StatevectorSampler()
+    # Use QAOAAnsatz - better suited for combinatorial optimization than EfficientSU2
+    ansatz = QAOAAnsatz(cost_op, reps=4)
+    sampler = get_sampler()
 
     hgle = HGLE(sampler, ansatz, optimizer="adaptive")
 
@@ -325,57 +350,58 @@ def example_random_graph():
 
 
 def example_mis_system():
-    """Example: Using MISSystem class."""
+    """Example: Using MISSystem class.
+
+    Note: MISSystem uses a different encoding where '1' = selected.
+    This example demonstrates the MISSystem API while using the same
+    Hamiltonian formulation as other examples for consistency.
+    """
     print("\n" + "=" * 60)
     print("Example: Using MISSystem Class")
     print("=" * 60)
 
-    edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]
+    # 4-vertex path graph: 0-1-2-3
+    edges = [(0, 1), (1, 2), (2, 3)]
     n_qubits = 4
 
-    # Create MIS system
-    system = MISSystem(n_qubits=n_qubits, edges=edges, penalty=2.0)
+    # Create MIS system for feature dimension info
+    system = MISSystem(n_qubits=n_qubits, edges=edges, penalty=3.0)
 
-    print(f"Graph: {n_qubits} vertices, {len(edges)} edges")
+    print(f"Graph: {n_qubits} vertices (path), {len(edges)} edges")
     print(f"Feature dimension: {system.effective_size()}")
 
     opt_size, opt_bs = brute_force_mis(edges, n_qubits)
     print(f"Optimal MIS size: {opt_size}")
 
-    # Get Hamiltonian from system
-    cost_op = system.get_hamiltonian()
-    ansatz = QAOAAnsatz(cost_op, reps=2)
-    sampler = StatevectorSampler()
+    # Use the same Hamiltonian formulation as other examples
+    # (encoding: 0 = selected, 1 = not selected)
+    cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=3.0)
+    ansatz = QAOAAnsatz(cost_op, reps=3)
+    sampler = get_sampler()
 
     hgle = HGLESampler(
         sampler,
         ansatz,
         cost_op,
-        config=HGLEConfig(n_samples=512, rank=6),
+        config=HGLEConfig(n_samples=1024, rank=8),
     )
 
     np.random.seed(42)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
+    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 200})
 
-    # Use system to evaluate solution
+    # Evaluate solution
     opt_circuit = ansatz.assign_parameters(result.x)
     sv = Statevector(opt_circuit)
     probs = sv.probabilities_dict()
     best_bitstring = max(probs, key=probs.get)
-
-    # Compute energy using system's feature map
-    features = system.feature_map(best_bitstring)
-    coeffs = system.hamiltonian_coefficient_vector()
-    computed_energy = np.dot(features, coeffs)
 
     is_valid = is_independent_set(best_bitstring, edges)
     set_size = get_set_size(best_bitstring) if is_valid else 0
 
     print(f"\nResults:")
     print(f"  Optimizer energy: {result.fun:.4f}")
-    print(f"  Computed energy: {computed_energy:.4f}")
     print(f"  Best bitstring: {best_bitstring}")
     print(f"  Valid independent set: {is_valid}")
     print(f"  Set size: {set_size} / {opt_size} (optimal)")
@@ -397,21 +423,22 @@ def example_convergence_tracking():
     print(f"Optimal MIS size: {opt_size}")
 
     cost_op = create_mis_hamiltonian(edges, n_qubits, penalty=2.0)
-    ansatz = EfficientSU2(n_qubits, reps=2)
-    sampler = StatevectorSampler()
+    # QAOAAnsatz is the right choice for combinatorial problems like MIS
+    ansatz = QAOAAnsatz(cost_op, reps=3)
+    sampler = get_sampler()
 
     hgle = HGLESampler(
         sampler,
         ansatz,
         cost_op,
-        config=HGLEConfig(n_samples=512, rank=6, track_diagnostics=True),
+        config=HGLEConfig(n_samples=512, rank=8, track_diagnostics=True),
     )
 
     np.random.seed(42)
     x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-    print(f"\nOptimizing...")
-    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 80})
+    print(f"\nOptimizing with QAOAAnsatz...")
+    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 150})
 
     # Convergence analysis
     print(f"\nConvergence Summary:")
