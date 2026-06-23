@@ -20,6 +20,12 @@ Usage:
     python examples/hgle_optimizer_comparison.py
 """
 
+import warnings
+
+# Suppress sklearn GP convergence warnings (informational, not errors)
+warnings.filterwarnings("ignore", message=".*optimal value found.*close to.*bound.*",
+                       category=Warning, module="sklearn")
+
 import time
 import numpy as np
 from dataclasses import dataclass
@@ -316,6 +322,7 @@ def run_hgle_surrogate(
         n_initial=15,  # More initial samples for GP training
         max_training_points=50,
         kernel_lengthscale=3.14,  # Appropriate for [-π, π]
+        noise_variance=0.1,  # Higher noise variance to avoid GP convergence warnings
         learn_hyperparameters=True,
         skip_confidence=0.90,
         return_predictions=False,  # Don't return fake values
