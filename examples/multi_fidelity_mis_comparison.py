@@ -171,6 +171,19 @@ def find_best_mis(n_qubits: int, edges: list[tuple[int, int]]) -> tuple[int, set
 
 
 @dataclass
+class FeasibilityStats:
+    """Statistics about feasible solutions in the final distribution."""
+
+    n_feasible: int  # Number of feasible (independent set) samples
+    n_total: int  # Total number of samples
+    feasibility_ratio: float  # n_feasible / n_total
+    mean_feasible_size: float  # Mean size of feasible independent sets
+    max_feasible_size: int  # Maximum size found among feasible solutions
+    mean_approximation_ratio: float  # Mean |S| / |MIS*| for feasible solutions
+    best_approximation_ratio: float  # Best |S| / |MIS*| found
+
+
+@dataclass
 class OptimizationResult:
     """Result from optimization."""
 
@@ -183,6 +196,7 @@ class OptimizationResult:
     method_name: str
     final_params: np.ndarray | None = None
     extra_info: dict[str, Any] | None = None
+    feasibility_stats: FeasibilityStats | None = None
 
 
 def compute_true_energy(
@@ -196,6 +210,94 @@ def compute_true_energy(
     bound_circuit = ansatz.assign_parameters(params)
     statevector = Statevector(bound_circuit)
     return statevector.expectation_value(cost_op).real
+
+
+def compute_feasibility_stats(
+    params: np.ndarray,
+    ansatz,
+    sampler: AerSampler,
+    edges: list[tuple[int, int]],
+    optimal_mis_size: int,
+    n_samples: int = 4096,
+) -> FeasibilityStats:
+    """Compute feasibility statistics from sampling the final state.
+
+    Args:
+        params: Optimized parameters.
+        ansatz: The quantum circuit ansatz.
+        sampler: Qiskit sampler.
+        edges: Graph edges for checking independence.
+        optimal_mis_size: Size of the optimal MIS for computing approximation ratio.
+        n_samples: Number of samples to take.
+
+    Returns:
+        FeasibilityStats with feasibility and approximation ratio information.
+    """
+    from qiskit.circuit import ClassicalRegister
+
+    n_qubits = ansatz.num_qubits
+
+    # Add measurement
+    measured_ansatz = ansatz.copy()
+    if measured_ansatz.num_clbits == 0:
+        cr = ClassicalRegister(n_qubits, "meas")
+        measured_ansatz.add_register(cr)
+        measured_ansatz.measure(range(n_qubits), range(n_qubits))
+
+    # Run circuit
+    bound_circuit = measured_ansatz.assign_parameters(params)
+    job = sampler.run([bound_circuit], shots=n_samples)
+    result = job.result()[0]
+
+    # Extract counts
+    counts_data = result.data
+    counts = None
+    for attr in ["meas", "c", "cr"]:
+        if hasattr(counts_data, attr):
+            bit_array = getattr(counts_data, attr)
+            if hasattr(bit_array, "get_counts"):
+                counts = bit_array.get_counts()
+                break
+
+    if counts is None:
+        raise ValueError("Could not extract counts")
+
+    # Analyze each bitstring
+    n_feasible = 0
+    n_total = 0
+    feasible_sizes = []
+
+    for bitstring, count in counts.items():
+        vertex_set = bitstring_to_set(bitstring)
+        n_total += count
+
+        if is_independent_set(vertex_set, edges):
+            n_feasible += count
+            feasible_sizes.extend([len(vertex_set)] * count)
+
+    # Compute statistics
+    feasibility_ratio = n_feasible / n_total if n_total > 0 else 0.0
+
+    if feasible_sizes:
+        mean_feasible_size = np.mean(feasible_sizes)
+        max_feasible_size = max(feasible_sizes)
+        mean_approximation_ratio = mean_feasible_size / optimal_mis_size
+        best_approximation_ratio = max_feasible_size / optimal_mis_size
+    else:
+        mean_feasible_size = 0.0
+        max_feasible_size = 0
+        mean_approximation_ratio = 0.0
+        best_approximation_ratio = 0.0
+
+    return FeasibilityStats(
+        n_feasible=n_feasible,
+        n_total=n_total,
+        feasibility_ratio=feasibility_ratio,
+        mean_feasible_size=mean_feasible_size,
+        max_feasible_size=max_feasible_size,
+        mean_approximation_ratio=mean_approximation_ratio,
+        best_approximation_ratio=best_approximation_ratio,
+    )
 
 
 def run_vanilla_qaoa(
@@ -351,6 +453,32 @@ def print_results_table(results: list[OptimizationResult], best_known: float | N
     print("=" * 120)
 
 
+def print_feasibility_table(results: list[OptimizationResult], optimal_mis_size: int):
+    """Print feasibility and approximation ratio table."""
+    print("\n" + "=" * 120)
+    print(f"FEASIBILITY STATISTICS (Optimal MIS size = {optimal_mis_size})")
+    print("=" * 120)
+    print(
+        f"{'Method':<35} {'Feasible':>10} {'Total':>8} {'Feas. %':>10} "
+        f"{'Mean |S|':>10} {'Max |S|':>8} {'Mean AR':>10} {'Best AR':>10}"
+    )
+    print("-" * 120)
+
+    for r in sorted(results, key=lambda x: -(x.feasibility_stats.mean_approximation_ratio if x.feasibility_stats else 0)):
+        if r.feasibility_stats:
+            fs = r.feasibility_stats
+            print(
+                f"{r.method_name:<35} {fs.n_feasible:>10} {fs.n_total:>8} {fs.feasibility_ratio*100:>9.1f}% "
+                f"{fs.mean_feasible_size:>10.2f} {fs.max_feasible_size:>8} "
+                f"{fs.mean_approximation_ratio:>10.3f} {fs.best_approximation_ratio:>10.3f}"
+            )
+        else:
+            print(f"{r.method_name:<35} {'N/A':>10}")
+
+    print("=" * 120)
+    print("AR = Approximation Ratio = |S| / |MIS*|, where |MIS*| is the optimal MIS size")
+
+
 def print_weight_evolution(result: OptimizationResult):
     """Print weight evolution for multi-fidelity method."""
     if result.extra_info and "weight_history" in result.extra_info:
@@ -484,8 +612,19 @@ def main():
     results.append(result_mf)
     print(f"      Final energy: {result_mf.final_energy:.4f}")
 
+    # Compute feasibility statistics for all methods
+    print("\n[6/6] Computing feasibility statistics...")
+    for r in results:
+        if r.final_params is not None:
+            r.feasibility_stats = compute_feasibility_stats(
+                r.final_params, ansatz, sampler, edges, mis_size, n_samples=4096
+            )
+
     # Print results
     print_results_table(results)
+
+    # Print feasibility statistics table
+    print_feasibility_table(results, mis_size)
 
     # Print weight evolution
     print_weight_evolution(result_mf)
