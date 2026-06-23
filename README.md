@@ -199,6 +199,70 @@ from qiskit_ibm_runtime import SamplerV2
 hgle = HGLESampler(SamplerV2(backend), transpiled_ansatz, cost_op)
 ```
 
+### Running on Real Quantum Hardware
+
+To run HGLE on IBM Quantum hardware, you need to:
+1. Connect to the IBM Quantum service
+2. Select a backend (QPU)
+3. Add measurements and transpile your circuit for the target hardware
+4. Create a Sampler and run HGLE
+
+```python
+import numpy as np
+from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
+from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+from qiskit.circuit.library import QAOAAnsatz
+from scipy.optimize import minimize
+from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from qiskit_addon_hgle.utils import maxcut_operator
+
+# 1. Connect to IBM Quantum
+service = QiskitRuntimeService()  # uses saved credentials
+
+# 2. Select a backend (least busy or specific)
+backend = service.least_busy(operational=True, simulator=False)
+# Or: backend = service.backend("ibm_brisbane")
+
+# 3. Create ansatz, add measurements, then transpile
+edges = [(0, 1), (1, 2), (2, 3), (0, 3)]
+cost_op = maxcut_operator(edges)
+ansatz = QAOAAnsatz(cost_op, reps=2)
+ansatz.measure_all()  # IMPORTANT: add measurements BEFORE transpiling
+
+pm = generate_preset_pass_manager(optimization_level=2, backend=backend)
+ansatz_transpiled = pm.run(ansatz)
+
+# 4. Run HGLE optimization
+config = HGLEConfig(n_samples=4096)  # more shots for hardware noise
+
+sampler = SamplerV2(backend)
+hgle = HGLESampler(sampler, ansatz_transpiled, cost_op, config=config)
+
+x0 = np.random.uniform(-np.pi, np.pi, ansatz.num_parameters)
+result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
+
+print(f"Optimal energy: {result.fun:.4f}")
+```
+
+**Using Sessions (for paid plans):**
+
+Sessions batch multiple jobs efficiently and reduce queue wait times. Note that Sessions require a paid IBM Quantum plan (not available on the open/free plan):
+
+```python
+from qiskit_ibm_runtime import Session
+
+with Session(backend=backend) as session:
+    sampler = SamplerV2(session=session)
+    hgle = HGLESampler(sampler, ansatz_transpiled, cost_op, config=config)
+    result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
+```
+
+**Important considerations for hardware:**
+- **Add measurements before transpiling**: Call `ansatz.measure_all()` before `pm.run(ansatz)` to ensure only problem qubits are measured
+- **Transpilation is required**: The ansatz must be compiled to the backend's native gates and topology
+- **Increase shots**: Hardware noise requires more samples (4096+ recommended)
+- **Limit iterations**: QPU time is expensive; consider fewer optimizer iterations
+
 ### Performance Note
 
 **StatevectorSampler** uses scipy's matrix exponential for QAOA evolution operators,
