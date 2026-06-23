@@ -203,10 +203,11 @@ def run_dfo_with_multi_fidelity(
 ) -> Result:
     """Run DFO trust region with multi-fidelity compression."""
 
-    # Create multi-fidelity strategy
+    # Create multi-fidelity strategy with higher rank (less bias)
+    svd_rank = int(len(cost_op) * 0.8)
     strategy = AdaptiveMultiFidelityCompression(
         initial_weights=(0.5, 0.3, 0.2),
-        svd_rank=int(len(cost_op) * 0.5),
+        svd_rank=svd_rank,
     )
 
     # Create HGLE sampler with multi-fidelity config
@@ -215,7 +216,7 @@ def run_dfo_with_multi_fidelity(
         multi_fidelity=AdaptiveMultiFidelityConfig(
             initial_weights=(0.5, 0.3, 0.2),
             total_budget=max_evals,
-            svd_rank=int(len(cost_op) * 0.5),
+            svd_rank=svd_rank,
         ),
     )
     hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=strategy)
@@ -257,13 +258,14 @@ def run_dfo_with_svd(
     n_samples: int,
     max_evals: int,
     x0,
+    rank_fraction: float = 0.8,
 ) -> Result:
     """Run DFO trust region with standard SVD compression (baseline)."""
     from qiskit_addon_hgle import LeverageCompression
 
     config = HGLEConfig(
         n_samples=n_samples,
-        rank_fraction=0.5,
+        rank_fraction=rank_fraction,
     )
     strategy = LeverageCompression()
     hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=strategy)
@@ -399,12 +401,16 @@ def main():
     print(f"\nBest method (by true energy): {best_result.method}")
     print(f"Best true energy: {best_result.true_energy:.4f}")
 
-    print(f"\nMulti-Fidelity vs others (true energy):")
+    print(f"\nComparison (true energy, lower is better):")
     for r in results:
         if r.method != "DFO + Multi-Fidelity":
             diff = r.true_energy - result_mf.true_energy
-            better = "✓ better" if diff > 0 else "✗ worse" if diff < 0 else "= same"
+            better = "✓ MF better" if diff > 0 else "✗ MF worse" if diff < 0 else "= same"
             print(f"  vs {r.method}: {diff:+.4f} ({better})")
+
+    print("\nNote: HGLE's estimated energy is a compressed surrogate that correlates")
+    print("with true energy (~0.9 correlation) but has different scale. The optimizer")
+    print("follows gradients of this surrogate to find good parameters.")
 
     # Weight transition analysis
     if result_mf.weight_history:
