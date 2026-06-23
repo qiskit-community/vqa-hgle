@@ -105,6 +105,7 @@ class OptimizationResult:
 
     final_energy: float
     true_energy: float | None  # Exact energy at final params
+    energy_variance: float | None  # Variance of energy estimates in trajectory
     n_iterations: int
     trajectory: list[float]
     runtime_seconds: float
@@ -199,9 +200,13 @@ def run_vanilla_qaoa(
     # Compute true energy at final params
     true_energy = compute_true_energy(result.x, ansatz, cost_op)
 
+    # Compute energy variance from trajectory
+    energy_variance = np.var(trajectory) if len(trajectory) > 1 else 0.0
+
     return OptimizationResult(
         final_energy=result.fun,
         true_energy=true_energy,
+        energy_variance=energy_variance,
         n_iterations=len(trajectory),
         trajectory=trajectory,
         runtime_seconds=runtime,
@@ -249,6 +254,9 @@ def run_hgle_optimization(
     # Compute true energy at final params
     true_energy = compute_true_energy(result.x, ansatz, cost_op)
 
+    # Compute energy variance from trajectory
+    energy_variance = np.var(trajectory) if len(trajectory) > 1 else 0.0
+
     extra_info = {}
     if weight_history:
         extra_info["weight_history"] = weight_history
@@ -257,6 +265,7 @@ def run_hgle_optimization(
     return OptimizationResult(
         final_energy=result.fun,
         true_energy=true_energy,
+        energy_variance=energy_variance,
         n_iterations=len(trajectory),
         trajectory=trajectory,
         runtime_seconds=runtime,
@@ -268,22 +277,23 @@ def run_hgle_optimization(
 
 def print_results_table(results: list[OptimizationResult], best_known: float | None = None):
     """Print comparison table."""
-    print("\n" + "=" * 100)
+    print("\n" + "=" * 120)
     print("OPTIMIZATION RESULTS COMPARISON")
-    print("=" * 100)
-    print(f"{'Method':<35} {'Est. Energy':>12} {'True Energy':>12} {'Iterations':>10} {'Runtime':>10}")
-    print("-" * 100)
+    print("=" * 120)
+    print(f"{'Method':<35} {'Est. Energy':>12} {'True Energy':>12} {'Energy Var':>12} {'Iterations':>10} {'Runtime':>10}")
+    print("-" * 120)
 
     # Sort by true energy (the actual quality metric)
     for r in sorted(results, key=lambda x: x.true_energy if x.true_energy else x.final_energy):
         true_str = f"{r.true_energy:.4f}" if r.true_energy else "N/A"
-        print(f"{r.method_name:<35} {r.final_energy:>12.4f} {true_str:>12} {r.n_iterations:>10} {r.runtime_seconds:>10.2f}s")
+        var_str = f"{r.energy_variance:.4f}" if r.energy_variance is not None else "N/A"
+        print(f"{r.method_name:<35} {r.final_energy:>12.4f} {true_str:>12} {var_str:>12} {r.n_iterations:>10} {r.runtime_seconds:>10.2f}s")
 
     if best_known:
-        print("-" * 100)
+        print("-" * 120)
         print(f"{'Best Known':<35} {'':<12} {best_known:>12.4f}")
 
-    print("=" * 100)
+    print("=" * 120)
 
 
 def print_weight_evolution(result: OptimizationResult):
@@ -311,11 +321,11 @@ def main():
     print("ADAPTIVE MULTI-FIDELITY COMPRESSION FOR MAXCUT")
     print("=" * 80)
 
-    # Problem setup
-    n_qubits = 8
+    # Problem setup - 18 qubit instance
+    n_qubits = 18
     p = 2  # QAOA depth
-    n_samples = 512
-    maxiter = 100
+    n_samples = 1024  # More samples for larger problem
+    maxiter = 150  # More iterations for larger search space
 
     print(f"\nProblem Configuration:")
     print(f"  - Qubits: {n_qubits}")
@@ -323,8 +333,8 @@ def main():
     print(f"  - Shots per evaluation: {n_samples}")
     print(f"  - Max iterations: {maxiter}")
 
-    # Create problem
-    edges = create_random_maxcut_graph(n_qubits, edge_probability=0.5)
+    # Create problem (use lower edge probability for sparser graph)
+    edges = create_random_maxcut_graph(n_qubits, edge_probability=0.3)
     cost_op = create_maxcut_hamiltonian(n_qubits, edges)
 
     print(f"  - Graph edges: {len(edges)}")
