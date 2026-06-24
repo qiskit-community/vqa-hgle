@@ -21,7 +21,7 @@ pip install qiskit-addon-hgle
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Clone and install
-git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
+git clone https://github.ibm.com/algorithmdiscovery/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
 # Install with uv (creates venv automatically)
@@ -40,7 +40,7 @@ uv run pytest tests/
 ### From Source with pip
 
 ```bash
-git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
+git clone https://github.ibm.com/algorithmdiscovery/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
 # Option 1: Using requirements files
