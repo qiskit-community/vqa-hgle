@@ -45,7 +45,7 @@ config = HGLEConfig(
     n_samples=1024,
     warmstart=WarmstartConfig(
         reuse_fraction=0.5,      # Fraction of samples to reuse
-        min_effective_ratio=0.1, # Minimum effective sample size ratio
+        min_effective_samples=50, # Minimum effective sample size threshold
     ),
 )
 

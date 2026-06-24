@@ -87,7 +87,7 @@ config = HGLEConfig(
     n_samples=2048,
     warmstart=WarmstartConfig(
         reuse_fraction=0.5,
-        min_effective_ratio=0.1,
+        min_effective_samples=50,
     ),
 )
 ```
