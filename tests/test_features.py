@@ -45,15 +45,17 @@ class TestBuildIsingFeatures:
 
     def test_zz_features(self):
         """Test ZZ interaction features."""
+        # Bitstring "01" in Qiskit convention: qubit 1 = 0, qubit 0 = 1
+        # After reversing: spins[0] = -1 (qubit 0 = 1), spins[1] = +1 (qubit 1 = 0)
         counts = {"01": 1}
         edges = [(0, 1)]
 
         A, _ = build_ising_features(counts, edges)
 
         assert A.shape == (1, 3)
-        assert A[0, 0] == 1
-        assert A[0, 1] == -1
-        assert A[0, 2] == -1
+        assert A[0, 0] == -1  # spin of qubit 0 (from reversed bitstring)
+        assert A[0, 1] == 1   # spin of qubit 1 (from reversed bitstring)
+        assert A[0, 2] == -1  # spin[0] * spin[1] = -1 * 1 = -1
 
     def test_sqrt_count_weighting(self):
         """Test that rows are weighted by sqrt(count)."""

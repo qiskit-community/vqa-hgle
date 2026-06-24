@@ -38,6 +38,8 @@ def brute_force_maxcut(edges: List[GraphEdge],
         bitstring = format(i, f"0{n_qubits}b")
         cut_value = 0.0
 
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        bs_reversed = bitstring[::-1]
         for edge in edges:
             if len(edge) == 2:
                 u, v = edge
@@ -45,7 +47,7 @@ def brute_force_maxcut(edges: List[GraphEdge],
             else:
                 u, v, weight = edge
 
-            if bitstring[u] != bitstring[v]:
+            if bs_reversed[u] != bs_reversed[v]:
                 cut_value += weight
 
         if cut_value > best_cut:

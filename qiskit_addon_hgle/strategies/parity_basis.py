@@ -134,7 +134,11 @@ class ParityBasisCompression:
         captured_mass = np.sum(coefficients[selected_indices] ** 2)
         kappa_r = np.sqrt(max(0.0, 1.0 - captured_mass / c_norm_sq))
 
-        weights = self._compute_boltzmann_weights(energies)
+        # Extract counts from feature matrix (rows are sqrt(count)-weighted)
+        # For Ising features, each row has norm sqrt(n_features * count)
+        counts = self._extract_counts(A)
+
+        weights = self._compute_boltzmann_weights(energies, counts)
 
         A_unweighted = self._unweight_features(A)
 
@@ -189,8 +193,24 @@ class ParityBasisCompression:
     def _compute_boltzmann_weights(
         self,
         energies: NDArray[np.float64],
+        counts: NDArray[np.float64] | None = None,
     ) -> NDArray[np.float64]:
-        """Compute normalized Boltzmann weights (Algorithm 1, line 8)."""
+        """Compute normalized Boltzmann weights with sample counts.
+
+        Algorithm 1, line 30: w_t = exp(-τ(E^(t) - E_min)), normalized.
+
+        When counts are provided, we weight by count * exp(-τE) to properly
+        account for sample frequency. This ensures that with τ → 0, the
+        weighted mean converges to the sample mean (vanilla QAOA).
+
+        Args:
+            energies: Energy for each unique bitstring.
+            counts: Sample count for each unique bitstring (optional).
+                If None, all bitstrings are weighted equally by Boltzmann factor.
+
+        Returns:
+            Normalized weights array.
+        """
         if len(energies) == 0:
             return np.array([])
 
@@ -198,9 +218,39 @@ class ParityBasisCompression:
         log_weights = -self.tau * (energies - e_min)
         log_weights = log_weights - np.max(log_weights)
         weights = np.exp(log_weights)
+
+        # Incorporate sample counts: w_t ∝ count_t * exp(-τ * E_t)
+        # With τ → 0, this gives count-proportional weights (sample mean)
+        if counts is not None:
+            weights = weights * counts
+
         weights = weights / (np.sum(weights) + 1e-10)
 
         return weights
+
+    def _extract_counts(
+        self,
+        A: NDArray[np.float64],
+    ) -> NDArray[np.float64]:
+        """Extract sample counts from sqrt(count)-weighted feature matrix.
+
+        The feature matrix A has rows weighted by sqrt(count). For Ising
+        features where each entry is ±1, the row norm is sqrt(n_features * count).
+
+        Args:
+            A: Feature matrix with rows weighted by sqrt(count).
+
+        Returns:
+            Array of counts for each unique bitstring.
+        """
+        if A.size == 0:
+            return np.array([])
+
+        n_features = A.shape[1]
+        row_norms_sq = np.sum(A**2, axis=1)
+        # row_norm^2 = n_features * count
+        counts = row_norms_sq / max(n_features, 1)
+        return np.maximum(counts, 1e-10)
 
     def _unweight_features(
         self,

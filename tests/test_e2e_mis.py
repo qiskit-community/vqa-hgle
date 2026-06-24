@@ -35,9 +35,11 @@ def brute_force_mis(
         bitstring = format(i, f"0{n_qubits}b")
 
         # Check if independent
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        bs_reversed = bitstring[::-1]
         is_valid = True
         for u, v in edges:
-            if bitstring[u] == "1" and bitstring[v] == "1":
+            if bs_reversed[u] == "1" and bs_reversed[v] == "1":
                 is_valid = False
                 break
 

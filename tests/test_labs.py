@@ -100,8 +100,13 @@ class TestLABSUtilities:
         bitstring = "01101"
         seq = bitstring_to_sequence(bitstring)
 
-        # 0 -> +1, 1 -> -1
-        expected = np.array([1, -1, -1, 1, -1])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        # So for "01101": qubit 4=0, qubit 3=1, qubit 2=1, qubit 1=0, qubit 0=1
+        # Reversed to get sequence[i] = spin of qubit i:
+        # sequence = [spin(q0), spin(q1), spin(q2), spin(q3), spin(q4)]
+        #          = [spin(1), spin(0), spin(1), spin(1), spin(0)]
+        #          = [-1, +1, -1, -1, +1]
+        expected = np.array([-1, 1, -1, -1, 1])
         np.testing.assert_array_equal(seq, expected)
 
         # Round-trip

@@ -204,26 +204,31 @@ def bitstring_to_sequence(bitstring: str) -> NDArray[np.int_]:
     Mapping: 0 -> +1, 1 -> -1
 
     Args:
-        bitstring: Binary string (e.g., "01101").
+        bitstring: Binary string (e.g., "01101") in Qiskit convention
+                  where bitstring[0] is qubit (n-1).
 
     Returns:
-        NumPy array with values in {-1, +1}.
+        NumPy array with values in {-1, +1}, where sequence[i] corresponds
+        to qubit i (reversed from Qiskit's bitstring ordering).
     """
-    return np.array([1 - 2 * int(b) for b in bitstring])
+    # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+    # Reverse to get sequence[i] = spin of qubit i
+    return np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
 
 def sequence_to_bitstring(sequence: NDArray[np.int_] | list[int]) -> str:
-    """Convert LABS sequence to bitstring.
+    """Convert LABS sequence to bitstring in Qiskit convention.
 
     Mapping: +1 -> 0, -1 -> 1
 
     Args:
-        sequence: Array with values in {-1, +1}.
+        sequence: Array with values in {-1, +1}, where sequence[i] is qubit i.
 
     Returns:
-        Binary string.
+        Binary string in Qiskit convention (bitstring[0] is qubit n-1).
     """
-    return "".join("0" if s == 1 else "1" for s in sequence)
+    # Reverse to match Qiskit convention where bitstring[0] is qubit (n-1)
+    return "".join("0" if s == 1 else "1" for s in reversed(sequence))
 
 
 def brute_force_labs(n: int) -> tuple[int, str, float]:

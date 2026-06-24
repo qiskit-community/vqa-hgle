@@ -87,8 +87,12 @@ class MISSystem(SystemDefinition):
 
         Features: [1, s_0, s_1, ..., s_{n-1}, s_i*s_j for each edge]
         where s_i = 1 - 2*x_i (spin representation)
+
+        Note: Qiskit bitstrings are reversed (bitstring[0] is qubit n-1),
+        so we reverse before processing to get spins[i] = spin of qubit i.
         """
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         one_body = spins.copy()
         two_body = np.array([spins[i] * spins[j] for i, j in self._edges])
@@ -144,13 +148,17 @@ class MISSystem(SystemDefinition):
         """Check if a bitstring represents a valid independent set.
 
         Args:
-            bitstring: Binary string where '1' means vertex is in the set.
+            bitstring: Binary string where '1' means vertex is in the set
+                      (Qiskit convention: bitstring[0] is qubit n-1).
 
         Returns:
             True if no two adjacent vertices are both in the set.
         """
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get correct qubit indexing
+        bs_reversed = bitstring[::-1]
         for i, j in self._edges:
-            if bitstring[i] == "1" and bitstring[j] == "1":
+            if bs_reversed[i] == "1" and bs_reversed[j] == "1":
                 return False
         return True
 
@@ -158,9 +166,12 @@ class MISSystem(SystemDefinition):
         """Compute the size of the independent set.
 
         Args:
-            bitstring: Binary string representation.
+            bitstring: Binary string representation (Qiskit convention).
 
         Returns:
             Number of vertices in the set (count of '1's).
+
+        Note: This counts '1's regardless of ordering, so Qiskit's reversed
+        bitstring convention doesn't affect the result.
         """
         return sum(1 for b in bitstring if b == "1")

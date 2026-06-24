@@ -89,8 +89,9 @@ class StandardVQE:
         return edges, coefficients, identity_coeff
 
     def _compute_energy(self, bitstring):
-        """Compute energy for a single bitstring."""
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        """Compute energy for a single bitstring (Qiskit convention)."""
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
         energy = self.identity_coeff  # Include constant term
         energy += np.dot(self.coefficients[: self.n_qubits], spins)
         for j, (u, v) in enumerate(self.edges):
@@ -138,6 +139,8 @@ def brute_force_maxcut(edges, n_qubits):
 
     for i in range(2**n_qubits):
         bitstring = format(i, f"0{n_qubits}b")
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        bs_reversed = bitstring[::-1]
         cut_value = 0.0
 
         for edge in edges:
@@ -146,7 +149,7 @@ def brute_force_maxcut(edges, n_qubits):
                 weight = 1.0
             else:
                 u, v, weight = edge
-            if bitstring[u] != bitstring[v]:
+            if bs_reversed[u] != bs_reversed[v]:
                 cut_value += weight
 
         # Energy is negative of cut value (minimization)

@@ -35,16 +35,29 @@ def create_random_graph(n_nodes: int, edge_probability: float = 0.3, seed: int =
 
 
 def compute_maxcut_value(bitstring: str, edges: list) -> int:
-    """Compute the cut value for a given bitstring assignment."""
+    """Compute the cut value for a given bitstring assignment.
+
+    Args:
+        bitstring: Binary string in Qiskit convention (bitstring[0] is qubit n-1).
+        edges: List of edges [(i, j), ...].
+
+    Returns:
+        Number of edges crossing the cut.
+    """
+    # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+    bs_reversed = bitstring[::-1]
     cut = 0
     for i, j in edges:
-        if bitstring[i] != bitstring[j]:
+        if bs_reversed[i] != bs_reversed[j]:
             cut += 1
     return cut
 
 
 def find_optimal_maxcut(n_nodes: int, edges: list) -> tuple[int, str]:
-    """Find optimal MaxCut by brute force (for small graphs)."""
+    """Find optimal MaxCut by brute force (for small graphs).
+
+    Note: Uses Qiskit bitstring convention where bitstring[0] is qubit (n-1).
+    """
     best_cut = 0
     best_bitstring = "0" * n_nodes
     for i in range(2**n_nodes):

@@ -138,7 +138,9 @@ def build_higher_order_features(
 
     for i, (bitstring, count) in enumerate(counts.items()):
         # Convert bitstring to spins: 0 -> +1, 1 -> -1
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         # Compute feature for each interaction (product of spins)
         for j, interaction in enumerate(interactions):
@@ -186,7 +188,9 @@ def build_higher_order_features_with_counts(
     counts_array = np.zeros(n_unique)
 
     for i, (bitstring, count) in enumerate(counts.items()):
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         for j, interaction in enumerate(interactions):
             A[i, j] = np.prod([spins[idx] for idx in interaction])
@@ -207,14 +211,16 @@ def compute_higher_order_energy(
     """Compute energy for a single bitstring with k-local interactions.
 
     Args:
-        bitstring: Binary string representation of the state.
+        bitstring: Binary string representation of the state (Qiskit convention).
         interactions: List of interaction tuples.
         coefficients: Coefficient for each interaction.
 
     Returns:
         Energy value for the given bitstring.
     """
-    spins = np.array([1 - 2 * int(b) for b in bitstring])
+    # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+    # Reverse to get spins[i] = spin of qubit i
+    spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
     energy = 0.0
     for j, interaction in enumerate(interactions):

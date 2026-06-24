@@ -47,7 +47,9 @@ def build_ising_features(
     energies = np.zeros(n_unique)
 
     for i, (bitstring, count) in enumerate(counts.items()):
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         A[i, :n_qubits] = spins
 
@@ -96,7 +98,9 @@ def build_ising_features_with_counts(
     counts_array = np.zeros(n_unique)
 
     for i, (bitstring, count) in enumerate(counts.items()):
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         A[i, :n_qubits] = spins
 
@@ -182,7 +186,7 @@ def compute_ising_energy(
     """Compute the Ising energy for a single bitstring.
 
     Args:
-        bitstring: Binary string representation of the state.
+        bitstring: Binary string representation of the state (Qiskit convention).
         edges: List of edges for ZZ terms.
         coefficients: Coefficient vector [local_fields, couplings].
 
@@ -190,7 +194,9 @@ def compute_ising_energy(
         Energy value for the given bitstring.
     """
     n_qubits = len(bitstring)
-    spins = np.array([1 - 2 * int(b) for b in bitstring])
+    # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+    # Reverse to get spins[i] = spin of qubit i
+    spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
     energy = np.dot(coefficients[:n_qubits], spins)
 

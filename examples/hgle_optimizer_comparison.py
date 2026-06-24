@@ -118,10 +118,12 @@ def brute_force_maxcut(edges: list, n_qubits: int) -> tuple:
 
     for x in range(2**n_qubits):
         bitstring = format(x, f"0{n_qubits}b")
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        bs_reversed = bitstring[::-1]
         cut_value = 0
         for edge in edges:
             i, j = edge[0], edge[1]
-            if bitstring[i] != bitstring[j]:
+            if bs_reversed[i] != bs_reversed[j]:
                 cut_value += 1
         if cut_value > best_cut:
             best_cut = cut_value
@@ -168,8 +170,9 @@ class VanillaVQE:
         self.energy_history = []
 
     def _compute_energy(self, bitstring: str) -> float:
-        """Compute energy for a bitstring."""
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        """Compute energy for a bitstring (Qiskit convention)."""
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1)
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
         energy = self.identity_coeff
         for edge, coeff in self.zz_coeffs.items():
             i, j = edge

@@ -83,8 +83,12 @@ class MaxCutSystem(SystemDefinition):
 
         Features: [1, s_0, s_1, ..., s_{n-1}, s_i*s_j for each edge]
         where s_i = 1 - 2*x_i (spin representation, +1 for 0, -1 for 1)
+
+        Note: Qiskit bitstrings are reversed (bitstring[0] is qubit n-1),
+        so we reverse before processing to get spins[i] = spin of qubit i.
         """
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         one_body = spins.copy()
         two_body = np.array([spins[i] * spins[j] for i, j, _ in self._edges])
@@ -131,13 +135,16 @@ class MaxCutSystem(SystemDefinition):
         """Compute the cut value for a bitstring.
 
         Args:
-            bitstring: Binary string representation of the partition.
+            bitstring: Binary string representation of the partition
+                      (Qiskit convention: bitstring[0] is qubit n-1).
 
         Returns:
             Total weight of edges crossing the partition.
         """
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        bs_reversed = bitstring[::-1]
         cut = 0.0
         for i, j, weight in self._edges:
-            if bitstring[i] != bitstring[j]:
+            if bs_reversed[i] != bs_reversed[j]:
                 cut += weight
         return cut
