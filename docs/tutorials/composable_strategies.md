@@ -10,6 +10,7 @@ HGLE supports composable strategies that can be combined to optimize different a
 | **Layer Collapse** | Fix early QAOA layers | Reduced parameter space |
 | **Surrogate** | GP-based evaluation screening | ~65% fewer quantum calls |
 | **Adaptive Shots** | Importance-weighted samples | More stable estimates |
+| **Multi-Fidelity** | Adaptive SVD/Parity/Direct combination | Balances bias-variance tradeoff |
 
 ## Setup: Choosing Your Sampler
 
@@ -144,6 +145,57 @@ hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 
 **When to use:** When you want more stable energy estimates, especially combined with other strategies.
 
+## Multi-Fidelity Strategy
+
+Multi-Fidelity adaptively combines three compression approaches (SVD, Parity-Basis, Direct) with dynamically adjusted weights based on optimization phase.
+
+```python
+from qiskit_addon_hgle import AdaptiveMultiFidelityConfig
+from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
+
+# Configure multi-fidelity
+config = HGLEConfig(
+    n_samples=1024,
+    multi_fidelity=AdaptiveMultiFidelityConfig(
+        initial_weights=(0.5, 0.3, 0.2),  # (α_SVD, α_PB, α_Direct)
+        total_budget=100,                  # Expected iterations
+        svd_rank=10,                       # Rank for SVD component
+    ),
+)
+
+# Create strategy (tracks weight evolution)
+strategy = AdaptiveMultiFidelityCompression(
+    initial_weights=(0.5, 0.3, 0.2),
+    svd_rank=10,
+)
+
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=strategy)
+
+# During optimization, weights adapt automatically
+for i in range(100):
+    strategy.set_context(iteration=i, total_budget=100)
+    result = hgle.evaluate(params)
+    print(f"Iter {i}: weights = {strategy.weights}")
+```
+
+**How it works:**
+
+The strategy computes an affine combination: `E_aff = α₁·E_SVD + α₂·E_PB + α₃·E_Direct`
+
+Weight adaptation is based on:
+- **EES (Exploration-Exploitation Score):** Shifts from exploration (high SVD) to exploitation (high Direct) as optimization progresses
+- **VRS (Variance Reduction Score):** Favors strategies with lower variance
+- **CQS (Compression Quality Score):** Measures how much signal is preserved
+
+| Phase | α_SVD | α_Direct | Behavior |
+|-------|-------|----------|----------|
+| Early (exploration) | High (~0.5) | Low (~0.2) | Variance reduction prioritized |
+| Late (exploitation) | Low (~0.2) | High (~0.4) | Unbiased estimates prioritized |
+
+**When to use:** When you want automatic bias-variance balancing across optimization phases without manual tuning.
+
+**Compatibility:** Works with Warmstart, Surrogate, and Adaptive Shots (see compatibility notes below).
+
 ## Combining Strategies
 
 Strategies can be combined for maximum effect:
@@ -167,7 +219,8 @@ hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 | Fast optimization | Surrogate + Warmstart |
 | Deep circuits | Layer Collapse + Warmstart |
 | Stable estimates | Adaptive Shots + Warmstart |
-| Maximum efficiency | All four strategies |
+| Bias-variance balance | Multi-Fidelity + Surrogate |
+| Maximum efficiency | Multi-Fidelity + Warmstart + Surrogate |
 
 ### Strategy Interaction Notes
 
@@ -176,6 +229,13 @@ hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 2. **Layer Collapse + Others:** Layer Collapse transforms parameters before other strategies see them, so it composes cleanly.
 
 3. **Adaptive Shots + Warmstart:** These work well together - adaptive shots provides better weights for the importance sampling in warmstart.
+
+4. **Multi-Fidelity + Others:** Multi-Fidelity is a compression strategy that works at a different level than the pipeline strategies (Warmstart, Surrogate, etc.). Compatibility analysis shows:
+   - **MF + Warmstart:** Cohesive - works well together
+   - **MF + Surrogate:** Cohesive - good synergy for efficient optimization
+   - **MF + Adaptive Shots:** Cohesive - stable weight transitions
+   - **MF + Layer Collapse:** Use with caution - fast convergence may prevent weight transition
+   - **MF + All combined:** May interfere with weight adaptation; test on your specific problem
 
 ## Benchmarking Strategies
 

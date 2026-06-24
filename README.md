@@ -350,8 +350,53 @@ hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 | **Layer Collapse** | Fix early QAOA layers to universal values | Reduces parameter dimension |
 | **Surrogate** | GP-based probe screening | Reduces quantum evaluations (~65%) |
 | **Adaptive Shots** | Importance-weighted samples | More stable energy estimates |
+| **Multi-Fidelity** | Adaptive compression combining SVD, Parity-Basis, Direct | Balances bias-variance tradeoff |
 
 See [docs/guides/custom_strategies.md](docs/guides/custom_strategies.md) for creating your own strategies.
+
+### Multi-Fidelity Compression
+
+The adaptive multi-fidelity strategy dynamically combines three compression approaches:
+
+```python
+from qiskit_addon_hgle import (
+    HGLESampler,
+    HGLEConfig,
+    AdaptiveMultiFidelityConfig,
+)
+from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
+
+# Configure multi-fidelity compression
+config = HGLEConfig(
+    n_samples=1024,
+    multi_fidelity=AdaptiveMultiFidelityConfig(
+        initial_weights=(0.5, 0.3, 0.2),  # (SVD, Parity-Basis, Direct)
+        total_budget=100,                  # Expected optimization iterations
+    ),
+)
+
+# Create strategy and sampler
+strategy = AdaptiveMultiFidelityCompression(
+    initial_weights=(0.5, 0.3, 0.2),
+    svd_rank=10,
+)
+hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=strategy)
+```
+
+**How it works:**
+
+The affine combination estimator computes: `E_aff = α₁·E_SVD + α₂·E_PB + α₃·E_Direct`
+
+Weights adapt based on optimization phase:
+- **Early (exploration):** Higher α₁ (SVD) for variance reduction
+- **Late (exploitation):** Higher α₃ (Direct) for unbiased estimates
+- **Rugged landscapes:** Boosts high-fidelity strategies
+
+| Component | Description | Bias | Variance |
+|-----------|-------------|------|----------|
+| SVD (LeverageCompression) | Compressed via leverage scores | Medium | Low |
+| Parity-Basis | Exact Hamiltonian structure | Low | Medium |
+| Direct | No compression, sample mean | Zero | High |
 
 ## Trust-Region Optimizers
 

@@ -22,6 +22,12 @@ uv run python examples/market_split_example.py
 
 # Run Compression Strategies Comparison
 uv run python examples/compression_strategies_comparison.py
+
+# Run Multi-Fidelity examples
+uv run python examples/multi_fidelity_maxcut_comparison.py
+uv run python examples/multi_fidelity_mis_comparison.py
+uv run python examples/multi_fidelity_dfo_example.py
+uv run python examples/multi_fidelity_strategy_compatibility.py
 ```
 
 ## Available Examples
@@ -177,6 +183,96 @@ demonstrate_parity_basis_theory()
 
 # Analyze κ_r behavior
 analyze_kappa_behavior(results)
+```
+
+### `multi_fidelity_maxcut_comparison.py`
+
+Demonstrates adaptive multi-fidelity compression on MaxCut problems.
+
+**Methods Compared:**
+| Method | Description |
+|--------|-------------|
+| Vanilla QAOA | No compression (baseline) |
+| HGLE (SVD) | Standard leverage compression |
+| HGLE (Parity-Basis) | Exact coefficient representation |
+| HGLE (Direct) | No compression, Boltzmann weighting |
+| Adaptive Multi-Fidelity | Dynamic combination of all three |
+
+**Key Features:**
+- 18-qubit MaxCut problem
+- Weight evolution tracking (α_SVD, α_PB, α_Direct)
+- Automatic transition from exploration to exploitation
+- True energy comparison via statevector
+
+```bash
+uv run python examples/multi_fidelity_maxcut_comparison.py
+```
+
+### `multi_fidelity_mis_comparison.py`
+
+Maximum Independent Set (MIS) with multi-fidelity compression.
+
+**Features:**
+- 16-qubit MIS problem with penalty formulation
+- Feasibility statistics (valid independent sets)
+- Approximation ratio tracking
+- Weight evolution analysis
+
+```bash
+uv run python examples/multi_fidelity_mis_comparison.py
+```
+
+### `multi_fidelity_dfo_example.py`
+
+Multi-fidelity compression with DFO trust region optimizer.
+
+**Key Concepts:**
+- Using `MultiFidelityObjective` wrapper for iteration tracking
+- Proper `set_context()` calls for weight adaptation
+- Comparison with vanilla QAOA and DFO+SVD
+
+```python
+from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
+
+# Wrapper provides iteration context
+class MultiFidelityObjective:
+    def __init__(self, hgle, strategy, total_budget):
+        self.hgle = hgle
+        self.strategy = strategy
+        self.total_budget = total_budget
+        self.iteration = 0
+
+    def __call__(self, params):
+        self.strategy.set_context(
+            iteration=self.iteration,
+            total_budget=self.total_budget
+        )
+        self.iteration += 1
+        return self.hgle.evaluate(params).energy
+```
+
+```bash
+uv run python examples/multi_fidelity_dfo_example.py
+```
+
+### `multi_fidelity_strategy_compatibility.py`
+
+Analyzes compatibility between multi-fidelity and other strategies.
+
+**Tests:**
+- MF + Warmstart
+- MF + Layer Collapse
+- MF + Surrogate
+- MF + Adaptive Shots
+- MF + All combined
+
+**Results:**
+- 100% functional compatibility (all combinations work)
+- Most combinations are cohesive (within ~10% of baseline)
+- Statistical analysis over multiple trials
+
+```bash
+uv run python examples/multi_fidelity_strategy_compatibility.py
 ```
 
 ### `market_split_example.py`
