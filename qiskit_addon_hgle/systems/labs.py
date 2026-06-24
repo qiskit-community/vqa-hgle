@@ -121,7 +121,8 @@ class LABSSystem(SystemDefinition):
             φ_α(x) = ∏_{i ∈ α} s_i  where s_i = 1 - 2*x_i
 
         Args:
-            bitstring: Binary string of length n.
+            bitstring: Binary string of length n (Qiskit convention:
+                      bitstring[0] is qubit n-1).
 
         Returns:
             Feature vector of length n_features.
@@ -131,7 +132,9 @@ class LABSSystem(SystemDefinition):
                 f"Bitstring length {len(bitstring)} does not match n={self._n}"
             )
 
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
         features = np.zeros(len(self._interactions))
 
         for j, interaction in enumerate(self._interactions):

@@ -108,7 +108,8 @@ class MarketSplitSystem(SystemDefinition):
         Features are [Z_0, Z_1, ..., Z_{n-1}, Z_0Z_1, Z_0Z_2, ..., Z_{n-2}Z_{n-1}]
 
         Args:
-            bitstring: Binary string of length n.
+            bitstring: Binary string of length n (Qiskit convention:
+                      bitstring[0] is qubit n-1).
 
         Returns:
             Feature vector.
@@ -119,7 +120,9 @@ class MarketSplitSystem(SystemDefinition):
             )
 
         # Convert to spins: '0' -> +1, '1' -> -1
-        spins = np.array([1 - 2 * int(b) for b in bitstring])
+        # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
+        # Reverse to get spins[i] = spin of qubit i
+        spins = np.array([1 - 2 * int(b) for b in reversed(bitstring)])
 
         # Single-qubit features (Z_i)
         single_features = spins.copy()

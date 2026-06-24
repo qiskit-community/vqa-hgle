@@ -57,7 +57,9 @@ class SystemDefinition(ABC):
 
         Args:
             bitstring: Binary string representation of the state.
-                      Convention: bitstring[0] is qubit 0.
+                      Qiskit convention: bitstring[0] is qubit (n-1), not qubit 0.
+                      Implementations must reverse the bitstring to get correct
+                      qubit indexing.
 
         Returns:
             Feature vector of shape (effective_size,).
