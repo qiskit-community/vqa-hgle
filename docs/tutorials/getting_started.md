@@ -56,11 +56,15 @@ print(f"Number of parameters: {ansatz.num_parameters}")
 
 ### Step 3: Set Up HGLE Sampler
 
+HGLE works with any Qiskit sampler. Choose based on your needs:
+
+#### Option A: StatevectorSampler (Exact, for small systems)
+
 ```python
 from qiskit.primitives import StatevectorSampler
 from qiskit_addon_hgle import HGLESampler, HGLEConfig
 
-# Create sampler
+# Create sampler - exact simulation, good for <= 6 qubits
 sampler = StatevectorSampler()
 
 # Configure HGLE
@@ -71,6 +75,41 @@ config = HGLEConfig(
 # Create HGLE sampler
 hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
 ```
+
+#### Option B: AerSampler (Recommended for larger systems)
+
+For systems with more than 6 qubits, AerSampler is much faster:
+
+```python
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+from qiskit_addon_hgle import HGLESampler, HGLEConfig
+
+# Transpile ansatz for Aer (required for QAOAAnsatz)
+ansatz_transpiled = transpile(
+    ansatz,
+    basis_gates=["cx", "u3", "u2", "u1", "id", "x", "y", "z", "h", "s", "t", "rz", "rx", "ry"]
+)
+
+# Create Aer sampler - much faster for larger systems
+sampler = AerSampler()
+
+# Configure HGLE
+config = HGLEConfig(
+    n_samples=1024,  # Number of shots
+)
+
+# Create HGLE sampler
+hgle = HGLESampler(sampler, ansatz_transpiled, cost_op, config=config)
+```
+
+**Performance comparison:**
+
+| Qubits | StatevectorSampler | AerSampler |
+|--------|-------------------|------------|
+| 6      | ~0.1s             | ~0.005s    |
+| 12     | ~480s (8 min)     | ~0.006s    |
+| 18     | Not practical     | ~0.01s     |
 
 ### Step 4: Evaluate Energy
 
@@ -100,11 +139,37 @@ print(f"Optimal parameters: {result.x}")
 
 For a simpler experience, use the `HGLE` class:
 
+#### With StatevectorSampler (small systems)
+
 ```python
+from qiskit.primitives import StatevectorSampler
 from qiskit_addon_hgle import HGLE
 
 # Create HGLE optimizer
 hgle = HGLE(StatevectorSampler(), ansatz)
+
+# Run optimization
+result = hgle.compute_minimum_eigenvalue(cost_op)
+
+print(f"Energy: {result.eigenvalue:.4f}")
+print(f"Optimal parameters: {result.optimal_point}")
+```
+
+#### With AerSampler (larger systems)
+
+```python
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+from qiskit_addon_hgle import HGLE
+
+# Transpile for Aer
+ansatz_transpiled = transpile(
+    ansatz,
+    basis_gates=["cx", "u3", "rz", "rx", "ry"]
+)
+
+# Create HGLE optimizer with Aer
+hgle = HGLE(AerSampler(), ansatz_transpiled)
 
 # Run optimization
 result = hgle.compute_minimum_eigenvalue(cost_op)

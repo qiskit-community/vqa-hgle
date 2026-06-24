@@ -11,6 +11,28 @@ HGLE supports composable strategies that can be combined to optimize different a
 | **Surrogate** | GP-based evaluation screening | ~65% fewer quantum calls |
 | **Adaptive Shots** | Importance-weighted samples | More stable estimates |
 
+## Setup: Choosing Your Sampler
+
+Before diving into strategies, choose the appropriate sampler for your system size:
+
+```python
+# For small systems (<= 6 qubits): StatevectorSampler
+from qiskit.primitives import StatevectorSampler
+sampler = StatevectorSampler()
+
+# For larger systems (> 6 qubits): AerSampler (recommended)
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+
+# Transpile your ansatz for Aer
+ansatz_transpiled = transpile(
+    ansatz,
+    basis_gates=["cx", "u3", "rz", "rx", "ry"]
+)
+sampler = AerSampler()
+# Use ansatz_transpiled instead of ansatz below
+```
+
 ## Warmstart Strategy
 
 Warmstart reuses samples from previous evaluations when parameters change slightly, using importance sampling to correct for the distribution shift.
@@ -26,7 +48,13 @@ config = HGLEConfig(
     ),
 )
 
-hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+# With StatevectorSampler (small systems)
+from qiskit.primitives import StatevectorSampler
+hgle = HGLESampler(StatevectorSampler(), ansatz, cost_op, config=config)
+
+# Or with AerSampler (larger systems, recommended)
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+hgle = HGLESampler(AerSampler(), ansatz_transpiled, cost_op, config=config)
 
 # First evaluation - no warmstart (no previous samples)
 result1 = hgle.evaluate(params1)

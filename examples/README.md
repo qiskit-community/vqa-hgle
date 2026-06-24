@@ -223,15 +223,66 @@ example_convergence_tracking()
 example_real_world_scenario()
 ```
 
+## Choosing a Sampler
+
+HGLE works with any Qiskit sampler. Choose based on your system size:
+
+### StatevectorSampler (small systems, <= 6 qubits)
+```python
+from qiskit.primitives import StatevectorSampler
+sampler = StatevectorSampler()
+```
+
+### AerSampler (larger systems, > 6 qubits, recommended)
+```python
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+
+# Transpile ansatz for Aer (required for QAOAAnsatz)
+ansatz_transpiled = transpile(
+    ansatz,
+    basis_gates=["cx", "u3", "rz", "rx", "ry"]
+)
+sampler = AerSampler()
+# Use ansatz_transpiled instead of ansatz
+```
+
+**Performance comparison:**
+
+| Qubits | StatevectorSampler | AerSampler |
+|--------|-------------------|------------|
+| 6      | ~0.1s             | ~0.005s    |
+| 12     | ~480s (8 min)     | ~0.006s    |
+| 18     | Not practical     | ~0.01s     |
+
 ## HGLE Components Used
 
 ### HGLESampler
 Low-level sampler with manual configuration:
+
+**With StatevectorSampler:**
 ```python
+from qiskit.primitives import StatevectorSampler
 from qiskit_addon_hgle import HGLESampler, HGLEConfig
 
 config = HGLEConfig(n_samples=1024, rank=8, track_diagnostics=True)
-hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+hgle = HGLESampler(StatevectorSampler(), ansatz, cost_op, config=config)
+
+# Use as objective function
+result = minimize(hgle, x0, method="COBYLA")
+```
+
+**With AerSampler (recommended for > 6 qubits):**
+```python
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+from qiskit_addon_hgle import HGLESampler, HGLEConfig
+
+# Transpile for Aer
+ansatz_transpiled = transpile(ansatz, basis_gates=["cx", "u3", "rz", "rx", "ry"])
+
+config = HGLEConfig(n_samples=1024, rank=8, track_diagnostics=True)
+hgle = HGLESampler(AerSampler(), ansatz_transpiled, cost_op, config=config)
 
 # Use as objective function
 result = minimize(hgle, x0, method="COBYLA")
@@ -257,16 +308,35 @@ print(adaptive.pilot_diagnostics)    # HES scores from pilot phase
 
 ### HGLE Class
 High-level interface with built-in optimizer:
+
+**With StatevectorSampler:**
 ```python
+from qiskit.primitives import StatevectorSampler
 from qiskit_addon_hgle import HGLE
 
-hgle = HGLE(sampler, ansatz, optimizer="adaptive")
+hgle = HGLE(StatevectorSampler(), ansatz, optimizer="adaptive")
 result = hgle.compute_minimum_eigenvalue(cost_op)
 
 print(result.eigenvalue)        # Final energy
 print(result.optimal_point)     # Optimal parameters
 print(result.kappa_history)     # Compression history
 print(result.selected_regime)   # Auto-selected regime
+```
+
+**With AerSampler (recommended for > 6 qubits):**
+```python
+from qiskit import transpile
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+from qiskit_addon_hgle import HGLE
+
+# Transpile for Aer
+ansatz_transpiled = transpile(ansatz, basis_gates=["cx", "u3", "rz", "rx", "ry"])
+
+hgle = HGLE(AerSampler(), ansatz_transpiled, optimizer="adaptive")
+result = hgle.compute_minimum_eigenvalue(cost_op)
+
+print(result.eigenvalue)        # Final energy
+print(result.optimal_point)     # Optimal parameters
 ```
 
 ## Convergence Tracking

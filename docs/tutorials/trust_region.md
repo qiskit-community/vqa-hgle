@@ -15,6 +15,8 @@ Trust-region methods are well-suited for QAOA optimization because:
 
 The built-in `HGLETrustRegion` uses a simple probe-based approach:
 
+### With StatevectorSampler (small systems, <= 6 qubits)
+
 ```python
 import numpy as np
 from qiskit.circuit.library import QAOAAnsatz
@@ -30,6 +32,36 @@ from qiskit_addon_hgle import (
 cost_op = ...  # Your cost operator
 ansatz = QAOAAnsatz(cost_op, reps=2)
 sampler = StatevectorSampler()
+
+# Create HGLE sampler as objective
+hgle = HGLESampler(sampler, ansatz, cost_op, config=HGLEConfig(n_samples=1024))
+```
+
+### With AerSampler (larger systems, recommended for > 6 qubits)
+
+```python
+import numpy as np
+from qiskit import transpile
+from qiskit.circuit.library import QAOAAnsatz
+from qiskit_aer.primitives import SamplerV2 as AerSampler
+from qiskit_addon_hgle import (
+    HGLESampler,
+    HGLEConfig,
+    HGLETrustRegion,
+    TrustRegionConfig,
+)
+
+# Set up problem
+cost_op = ...  # Your cost operator
+ansatz_raw = QAOAAnsatz(cost_op, reps=2)
+
+# Transpile for Aer (required for QAOAAnsatz)
+ansatz = transpile(
+    ansatz_raw,
+    basis_gates=["cx", "u3", "rz", "rx", "ry"]
+)
+
+sampler = AerSampler()
 
 # Create HGLE sampler as objective
 hgle = HGLESampler(sampler, ansatz, cost_op, config=HGLEConfig(n_samples=1024))
