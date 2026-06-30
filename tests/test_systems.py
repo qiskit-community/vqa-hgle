@@ -109,6 +109,126 @@ class TestMaxCutSystem:
         assert len(counts_arr) == 3
         assert sum(counts_arr) == 300
 
+    def test_hamiltonian_minimization_finds_max_cut(self):
+        """Test that minimizing the Hamiltonian finds the maximum cut.
+
+        This test verifies the fix for the sign bug where the Hamiltonian
+        previously had -0.5*w coefficients (finding min cut) instead of
+        +0.5*w coefficients (finding max cut).
+        """
+        # Unweighted triangle: optimal cuts have value 2 (any single vertex vs other two)
+        system = MaxCutSystem(3, [(0, 1), (1, 2), (0, 2)])
+        H = system.get_hamiltonian()
+
+        # Find minimum energy bitstring by brute force
+        min_energy = float("inf")
+        min_bs = None
+        max_cut = 0
+        max_cut_bs = None
+
+        for i in range(8):
+            bs = format(i, "03b")
+            sv = Statevector.from_label(bs)
+            energy = np.real(sv.expectation_value(H))
+            cut = system.cut_value(bs)
+
+            if energy < min_energy:
+                min_energy = energy
+                min_bs = bs
+            if cut > max_cut:
+                max_cut = cut
+                max_cut_bs = bs
+
+        # The bitstring minimizing H should maximize the cut
+        assert system.cut_value(min_bs) == max_cut, (
+            f"Hamiltonian minimum {min_bs} (cut={system.cut_value(min_bs)}) "
+            f"does not match max cut {max_cut_bs} (cut={max_cut})"
+        )
+
+    def test_hamiltonian_minimization_weighted_graph(self):
+        """Test Hamiltonian minimization on weighted graphs finds max cut.
+
+        This specifically tests the weighted case which was broken before the fix.
+        """
+        # Weighted triangle: edge weights 2.0, 0.5, 1.5
+        # Max cut should partition to maximize weighted edges crossing
+        edges = [(0, 1, 2.0), (1, 2, 0.5), (0, 2, 1.5)]
+        system = MaxCutSystem(3, edges)
+        H = system.get_hamiltonian()
+
+        # Find minimum energy bitstring
+        min_energy = float("inf")
+        min_bs = None
+
+        for i in range(8):
+            bs = format(i, "03b")
+            sv = Statevector.from_label(bs)
+            energy = np.real(sv.expectation_value(H))
+
+            if energy < min_energy:
+                min_energy = energy
+                min_bs = bs
+
+        # Find maximum cut bitstring
+        max_cut = 0
+        max_cut_bs = None
+
+        for i in range(8):
+            bs = format(i, "03b")
+            cut = system.cut_value(bs)
+            if cut > max_cut:
+                max_cut = cut
+                max_cut_bs = bs
+
+        # Verify: minimizing H should give max cut
+        assert system.cut_value(min_bs) == max_cut, (
+            f"Weighted graph: Hamiltonian minimum {min_bs} (cut={system.cut_value(min_bs)}) "
+            f"does not match max cut {max_cut_bs} (cut={max_cut})"
+        )
+
+        # Also verify the expected max cut value for this specific graph
+        # Max cut: partition {0} vs {1,2} or {1} vs {0,2} -> cuts edges (0,1)+(0,2) = 3.5
+        # or partition {2} vs {0,1} -> cuts edges (0,2)+(1,2) = 2.0
+        # Best is {1} vs {0,2}: cuts (0,1)=2.0 and (1,2)=0.5 -> 2.5? No...
+        # Actually {0} vs {1,2}: cuts (0,1)=2.0 and (0,2)=1.5 -> 3.5
+        assert max_cut == 3.5, f"Expected max cut 3.5, got {max_cut}"
+
+    def test_hamiltonian_has_correct_structure(self):
+        """Test Hamiltonian has identity term and positive ZZ coefficients."""
+        edges = [(0, 1, 2.0), (1, 2, 1.0)]
+        system = MaxCutSystem(3, edges)
+        H = system.get_hamiltonian()
+
+        # Extract terms
+        identity_coeff = 0.0
+        zz_coeffs = {}
+
+        for pauli, coeff in zip(H.paulis, H.coeffs):
+            pauli_str = str(pauli)
+            z_positions = [i for i, c in enumerate(reversed(pauli_str)) if c == "Z"]
+
+            if len(z_positions) == 0:
+                identity_coeff = np.real(coeff)
+            elif len(z_positions) == 2:
+                edge = tuple(sorted(z_positions))
+                zz_coeffs[edge] = np.real(coeff)
+
+        # Check identity term: -0.5 * total_weight = -0.5 * 3.0 = -1.5
+        assert np.isclose(identity_coeff, -1.5), (
+            f"Identity term should be -1.5, got {identity_coeff}"
+        )
+
+        # Check ZZ terms have POSITIVE coefficients (critical for correct optimization)
+        for edge, coeff in zz_coeffs.items():
+            assert coeff > 0, (
+                f"ZZ coefficient for edge {edge} should be positive, got {coeff}. "
+                "Negative ZZ coefficients cause optimizer to find min cut instead of max cut."
+            )
+
+        # Check specific values: +0.5 * weight
+        assert np.isclose(zz_coeffs[(0, 1)], 1.0), f"Edge (0,1) coeff should be 1.0"
+        assert np.isclose(zz_coeffs[(1, 2)], 0.5), f"Edge (1,2) coeff should be 0.5"
+
 
 class TestMISSystem:
     """Tests for MISSystem."""

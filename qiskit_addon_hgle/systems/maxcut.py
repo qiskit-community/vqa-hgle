@@ -116,15 +116,32 @@ class MaxCutSystem(SystemDefinition):
         return self._hamiltonian
 
     def _build_hamiltonian(self) -> SparsePauliOp:
-        """Build the MaxCut Hamiltonian as SparsePauliOp."""
+        """Build the MaxCut Hamiltonian as SparsePauliOp.
+
+        The MaxCut Hamiltonian is constructed as:
+            H = -0.5 * Σ_{(i,j)} w_{ij} * (I - Z_i Z_j)
+              = -0.5 * Σ w_{ij} + 0.5 * Σ w_{ij} * Z_i Z_j
+
+        With this formulation, minimizing H corresponds to maximizing the cut.
+
+        Note: The ZZ coefficient must be +0.5*w (positive) for correct optimization.
+        A previous implementation incorrectly used -0.5*w, which caused the optimizer
+        to find minimum cuts instead of maximum cuts.
+        """
         pauli_list = []
 
+        # Add constant term: -0.5 * total_weight
+        total_weight = sum(w for _, _, w in self._edges)
+        if abs(total_weight) > 1e-10:
+            pauli_list.append(("I" * self._n_qubits, -0.5 * total_weight))
+
+        # Add ZZ terms with +0.5 * weight (positive sign is critical)
         for i, j, weight in self._edges:
             z_str = ["I"] * self._n_qubits
             z_str[i] = "Z"
             z_str[j] = "Z"
             pauli_str = "".join(reversed(z_str))
-            pauli_list.append((pauli_str, -0.5 * weight))
+            pauli_list.append((pauli_str, 0.5 * weight))
 
         if not pauli_list:
             return SparsePauliOp.from_list([("I" * self._n_qubits, 0.0)])
