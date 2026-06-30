@@ -398,6 +398,35 @@ Weights adapt based on optimization phase:
 | Parity-Basis | Exact Hamiltonian structure | Low | Medium |
 | Direct | No compression, sample mean | Zero | High |
 
+### Custom Weight Policies
+
+The multi-fidelity strategy uses a decoupled policy architecture, enabling custom weight adaptation:
+
+```python
+from qiskit_addon_hgle.policies import CSSWeightPolicy, FixedWeightPolicy
+from qiskit_addon_hgle.scorers import CQSScorer, VRSScorer, BDSScorer, EESScorer
+
+# Default CSS policy with bias detection (for irregular topologies)
+policy = CSSWeightPolicy(
+    tau_css=1.0,
+    enable_bds=True,  # Enable bias detection for Heavy Hex, etc.
+)
+
+# Or use fixed weights for baselines
+policy = FixedWeightPolicy.uniform()  # Equal weights
+policy = FixedWeightPolicy.svd_only()  # SVD only
+
+# Create strategy with custom policy
+strategy = AdaptiveMultiFidelityCompression(policy=policy)
+```
+
+Available scorers for building custom policies:
+- `CQSScorer`: Compression Quality Score (1 - κ_r)
+- `VRSScorer`: Variance Reduction Score (σ_D² / σ_i²)
+- `BDSScorer`: Bias Detection Score (for irregular graph topologies)
+- `EESScorer`: Exploration-Exploitation Score (optimization phase)
+- `LSSScorer`: Landscape Smoothness Score (gradient consistency)
+
 ## Trust-Region Optimizers
 
 HGLE provides two trust-region optimizers designed for derivative-free QAOA optimization:

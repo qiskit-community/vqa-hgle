@@ -84,6 +84,21 @@ from .diagnostics_multi_fidelity import (
     compute_vrs,
     compute_weights_from_css,
 )
+from .policies import (
+    CSSWeightPolicy,
+    FixedWeightPolicy,
+    PolicyInput,
+    PolicyOutput,
+    WeightPolicy,
+)
+from .scorers import (
+    BDSScorer,
+    CQSScorer,
+    DiagnosticScorer,
+    EESScorer,
+    LSSScorer,
+    VRSScorer,
+)
 from .systems import LABSSystem, MarketSplitSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .transpilation import (
     HAS_ANNOTATED_ANSATZ,
@@ -169,6 +184,19 @@ __all__ = [
     "compute_css",
     "compute_weights_from_css",
     "compute_multi_fidelity_diagnostics",
+    # Weight Policies
+    "WeightPolicy",
+    "PolicyInput",
+    "PolicyOutput",
+    "CSSWeightPolicy",
+    "FixedWeightPolicy",
+    # Diagnostic Scorers
+    "DiagnosticScorer",
+    "CQSScorer",
+    "VRSScorer",
+    "BDSScorer",
+    "EESScorer",
+    "LSSScorer",
     # Problem-Specific Systems
     "SystemDefinition",
     "MaxCutSystem",

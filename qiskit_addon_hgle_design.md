@@ -182,12 +182,14 @@ The pipeline auto-discovers handlers based on config fields, enabling easy addit
 2. **Layer Collapse:** Fixes early QAOA layers to reduce parameter dimension
 3. **Surrogate:** GP model predicts energy to skip quantum evaluations
 4. **Adaptive Shots:** Weights samples by importance for stable estimates
+5. **Multi-Fidelity:** Adaptive combination of SVD, Parity-Basis, and Direct estimation
 
 **Compression Strategies (via strategy parameter):**
 1. **LeverageCompression:** SVD-based compression with leverage scoring (default)
 2. **AdaptiveRankCompression:** Auto-selects rank based on κ_r threshold
 3. **ParityBasisCompression:** Fixed Walsh-Hadamard basis with exact sparsity
 4. **CachedCompression:** Caches SVD decomposition for similar matrices
+5. **AdaptiveMultiFidelityCompression:** Affine combination with dynamic weights
 
 | Strategy | κ_r Behavior | Use Case |
 |----------|--------------|----------|
@@ -196,6 +198,7 @@ The pipeline auto-discovers handlers based on config fields, enabling easy addit
 | ParityBasisCompression (exact) | κ_r = 0 exactly | Exact surrogate, diagnostics |
 | ParityBasisCompression (smooth) | Closed-form | Controllable smoothing |
 | CachedCompression | Same as Leverage | Repeated similar evaluations |
+| AdaptiveMultiFidelityCompression | Weighted average | Bias-variance tradeoff |
 
 ## HES Diagnostics
 
@@ -273,9 +276,69 @@ Optional:
 - `cupy`: For GPU-accelerated SVD
 - `qopt-best-practices`: For optimized QAOA transpilation
 
+## Multi-Fidelity Weight Policy Architecture
+
+The multi-fidelity compression strategy uses a decoupled architecture separating weight computation from compression execution:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│              AdaptiveMultiFidelityCompression                    │
+│  ┌─────────────────────────────────────────────────────────────┐│
+│  │ compress() → runs SVD/ParityBasis/Direct strategies         ││
+│  │                        ↓                                     ││
+│  │ PolicyInput: {energies, kappas, iteration, budget}          ││
+│  │                        ↓                                     ││
+│  │ WeightPolicy.update()                                        ││
+│  │     ├── Scorers: CQS, VRS, BDS, EES, LSS                    ││
+│  │     ├── CSS formula: CSS_i = CQS^(1-EES) × VRS^EES × ...    ││
+│  │     └── Modifiers: EMA smoothing, stagnation shift          ││
+│  │                        ↓                                     ││
+│  │ PolicyOutput: {weights, diagnostics}                         ││
+│  └─────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Components
+
+**Scorers** (`qiskit_addon_hgle.scorers`):
+- `CQSScorer`: Compression Quality Score (1 - κ_r)
+- `VRSScorer`: Variance Reduction Score (stateful, rolling variance)
+- `BDSScorer`: Bias Detection Score (for irregular topologies like Heavy Hex)
+- `EESScorer`: Exploration-Exploitation Score (optimization phase)
+- `LSSScorer`: Landscape Smoothness Score (gradient consistency)
+
+**Policies** (`qiskit_addon_hgle.policies`):
+- `CSSWeightPolicy`: Theory-aligned CSS formula from the paper
+- `FixedWeightPolicy`: Fixed weights for baselines and ablations
+
+**Modifiers** (`qiskit_addon_hgle.policies.modifiers`):
+- `EMASmoothing`: Exponential moving average for weight stability
+- `StagnationShift`: Shift toward exploration when stagnating
+
+### Design Benefits
+
+1. **Independent testing:** Test CSS formula without running compression
+2. **Easy composition:** Enable BDS by adding `BDSScorer()` to scorer list
+3. **Swappable policies:** Compare CSS vs fixed vs future bandit/RL policies
+4. **Backward compatible:** Same `AdaptiveMultiFidelityCompression` API
+
+### CSS Formula
+
+The Composite Strategy Score balances bias and variance:
+
+```
+CSS_i = CQS_i^(1-EES) × VRS_i^EES × BDS_i^λ × exp(λ·1[LSS<τ]·(1-CQS_i))
+```
+
+- **CQS** (Compression Quality): Dominates during exploitation (low EES)
+- **VRS** (Variance Reduction): Dominates during exploration (high EES)
+- **BDS** (Bias Detection): Penalizes strategies with systematic bias
+- **LSS** (Landscape Smoothness): Boosts high-CQS on rugged landscapes
+
 ## Future Directions
 
 1. **Neural surrogates:** Replace GP with neural network for better scaling
 2. **Automatic differentiation:** Gradient estimation through HGLE
 3. **Distributed execution:** Parallel strategy evaluation
 4. **Hardware-aware tuning:** Auto-configure based on backend properties
+5. **Bandit/RL policies:** Learn optimal weight adaptation from experience
