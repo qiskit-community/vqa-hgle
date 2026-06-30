@@ -34,6 +34,9 @@ class MultiFidelityDiagnostics:
         vrs_svd: Variance Reduction Score for SVD (σ_D² / σ_SVD²).
         vrs_pb: VRS for Parity-Basis.
         vrs_d: VRS for Direct (always 1.0 by definition).
+        bds_svd: Bias Detection Score for SVD (1 - |E_SVD - E_D| / scale).
+        bds_pb: BDS for Parity-Basis.
+        bds_d: BDS for Direct (always 1.0, no bias by definition).
         lss: Landscape Smoothness Score (gradient consistency).
         ees: Exploration-Exploitation Score (optimization phase).
         css_svd: Composite Strategy Score for SVD.
@@ -61,6 +64,9 @@ class MultiFidelityDiagnostics:
     css_d: float
     weights: tuple[float, float, float]
     iteration: int = 0
+    bds_svd: float | None = None
+    bds_pb: float | None = None
+    bds_d: float | None = None
     gai_svd_pb: float | None = None
     gai_svd_d: float | None = None
     gai_pb_d: float | None = None
