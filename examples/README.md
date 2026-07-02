@@ -5,8 +5,9 @@ This directory contains example scripts demonstrating how to use `qiskit-addon-h
 ## Running Examples
 
 ```bash
-# Run MaxCut example
+# Run MaxCut examples
 uv run python examples/maxcut_example.py
+uv run python examples/maxcut_best_practices.py  # Best practices transpilation
 
 # Run VQE ansatz examples
 uv run python examples/vqe_ansatz_examples.py
@@ -52,6 +53,73 @@ generate_er_graph(n_nodes=12, edge_prob=0.3, seed=42)
 
 # Brute-force optimal for validation
 brute_force_maxcut(edges, n_qubits)
+```
+
+### `maxcut_best_practices.py`
+
+Demonstrates MaxCut with **best practices transpilation** for optimal circuit construction.
+
+**Key Concepts:**
+- Compares basic vs optimized circuit construction (~62% depth reduction)
+- Uses `qaoa_ansatz` + `preset_pass_manager(opt=3)` for simulation
+- Correct AR calculation: `cut_value = (total_weight - ⟨H⟩) / 2`
+- Explains when to use simulation vs hardware transpilation
+
+**Best Practices Summary:**
+| Use Case | Approach |
+|----------|----------|
+| **Simulation** | `qaoa_ansatz` + `generate_preset_pass_manager(opt=3)` |
+| **Hardware** | `annotated_qaoa_ansatz` + qopt routing passes |
+
+**Circuit Comparison Results:**
+| Approach | Depth | CX Gates |
+|----------|-------|----------|
+| Basic (`QAOAAnsatz.decompose`) | 67 | 108 |
+| Optimized (`preset_pass_manager`) | 25 | 0 |
+
+```python
+from qiskit.circuit.library import qaoa_ansatz
+from qiskit.transpiler import generate_preset_pass_manager
+
+# Create optimized circuit for simulation
+ansatz = qaoa_ansatz(cost_op, reps=3)
+pm = generate_preset_pass_manager(optimization_level=3, backend=backend)
+ansatz_optimized = pm.run(ansatz)
+```
+
+### `basic_usage.py`
+
+Simple getting-started example for HGLE on a 12-node MaxCut problem.
+
+```bash
+uv run python examples/basic_usage.py
+```
+
+### `hgle_optimizer_comparison.py`
+
+Comprehensive comparison of HGLE with different optimizers on 16+ qubit MaxCut.
+
+**Methods Compared:**
+- Vanilla COBYLA (baseline)
+- HGLE + COBYLA
+- HGLE + Surrogate (GP-based screening)
+- HGLE + DFO Trust Region
+
+```bash
+uv run python examples/hgle_optimizer_comparison.py
+```
+
+### `large_scale_mps_comparison.py`
+
+Large-scale (30+ qubit) HGLE comparison using MPS (Matrix Product State) simulation.
+
+**Features:**
+- MPS enables approximate simulation of large circuits
+- Compares HGLE Multi-Fidelity vs Standard VQE
+- Uses Trust Region optimization
+
+```bash
+uv run python examples/large_scale_mps_comparison.py
 ```
 
 ### `vqe_ansatz_examples.py`
