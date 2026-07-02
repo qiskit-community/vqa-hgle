@@ -562,7 +562,7 @@ AR is computed as `cut_value / optimal_cut × 100`, where:
 
 ## Documentation
 
-- [API Reference](https://qiskit-community.github.io/qiskit-addon-hgle/)
+- [API Reference](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
 - [Design Document](qiskit_addon_hgle_design.md)
 - [Compression Strategies Comparison](examples/compression_strategies_comparison.py) - Compare all strategies
