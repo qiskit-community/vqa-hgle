@@ -13,6 +13,51 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 | Surrogate | GP-based probe screening | Reduces quantum evaluations |
 | Adaptive Shots | Importance-weighted samples | Better energy estimates |
 
+## HGLE Variants Comparison
+
+### Overall Performance (p=3, max_iter=200, 3 seeds per config)
+
+| Method | Mean AR | Std | Gap vs Vanilla | κ_r (residual) | Rank |
+|--------|---------|-----|----------------|----------------|------|
+| Vanilla | 58.3% | 6.2% | — | 0.000 | 36 |
+| **HGLE(SVD)** | **80.4%** | 4.3% | **+22.1%** | 0.355 | 8 |
+| HGLE(PB) | 62.1% | 7.3% | +3.8% | 0.000 | 22 |
+| AdaptiveHGLE | 72.3% | 9.0% | +14.0% | 0.063 | 29 |
+| **MF-HGLE** | **79.3%** | 4.7% | **+21.0%** | 0.114 | 8 |
+
+### Performance by Graph Topology
+
+| Graph Type | Size | Vanilla AR | HGLE(SVD) AR | Gap |
+|------------|------|------------|--------------|-----|
+| 3-regular | n=12 | 55.1% | 85.6% | +30.5% |
+| 3-regular | n=16 | 51.8% | 83.6% | +31.7% |
+| 4-regular | n=12 | 57.7% | 81.9% | +24.2% |
+| 4-regular | n=16 | 62.0% | 79.8% | +17.8% |
+| Heavy-Hex | n=12 | 56.6% | 76.3% | +19.7% |
+| Heavy-Hex | n=16 | 59.6% | 73.9% | +14.3% |
+| Erdős-Rényi | n=12 | 56.9% | 82.6% | +25.6% |
+| Erdős-Rényi | n=16 | 66.6% | 79.9% | +13.4% |
+
+### Key Findings
+
+1. **HGLE(SVD) is the clear winner**: +22.1% mean AR improvement with consistent 4.3% std
+2. **MF-HGLE is a close second**: +21.0% improvement with even lower variance (4.7% std)
+3. **Regular graphs benefit most**: 3-regular graphs show +31% improvement
+4. **AdaptiveHGLE**: +14% improvement with self-tuning, but higher variance (9% std)
+5. **HGLE(PB)**: κ_r=0 doesn't guarantee best AR; only +3.8% improvement
+
+### Result Files
+
+- `comprehensive_results.json` — Full results across all topologies (120 experiments)
+- `hgle_variants_results.json` — Detailed variants comparison on random regular graphs (75 experiments)
+
+### Approximation Ratio Calculation
+
+AR = cut_value / optimal_cut × 100, where:
+- cut_value = (total_weight - ⟨H⟩) / 2
+- ⟨H⟩ is the true Hamiltonian expectation (via Estimator, not HGLE approximation)
+- optimal_cut is computed via brute-force enumeration
+
 ## Benchmarks
 
 ### 1. benchmark_basic_comparison.py
@@ -149,6 +194,12 @@ The HGLE addon supports multiple optimization strategies that can be composed to
 
 ```bash
 # From repository root (uses uv for package management)
+
+# HGLE variants comparison (recommended starting point)
+uv run python experiments/benchmark_hgle_comprehensive.py --seeds 3
+uv run python experiments/benchmark_hgle_variants.py --seeds 5
+
+# Strategy-specific benchmarks
 uv run python experiments/benchmark_basic_comparison.py
 uv run python experiments/benchmark_strategy_mechanisms.py
 uv run python experiments/benchmark_surrogate.py
