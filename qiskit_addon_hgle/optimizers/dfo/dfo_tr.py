@@ -245,7 +245,11 @@ def dfo_tr(
             g_flat = g.flatten()
             s = -(delta / normg) * g_flat
             s = s.reshape(n, 1)
-            val = float(np.dot(g.T, s) + 0.5 * reduce(np.dot, [s.T, H, s]))
+            # Compute predicted reduction: g.T @ s + 0.5 * s.T @ H @ s
+            # Use .item() to extract scalar from potentially nested arrays
+            quad_term = reduce(np.dot, [s.T, H, s])
+            linear_term = np.dot(g.T, s)
+            val = float(np.asarray(linear_term).item() + 0.5 * np.asarray(quad_term).item())
 
         fmod = f + val
 
