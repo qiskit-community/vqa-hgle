@@ -73,11 +73,12 @@ class TestDirectCompression:
 
         np.testing.assert_almost_equal(result.energy, constant_energy)
 
-    def test_tau_effect(self):
-        """Different tau values should produce different energy estimates.
+    def test_tau_parameter_ignored(self):
+        """Test that tau parameter is ignored (count-proportional weights used).
 
-        The Boltzmann formula is w_t = exp(-τ * (E_t - E_min)).
-        Higher τ concentrates more on low energy samples.
+        DirectCompression now uses count-proportional weights regardless of tau
+        to ensure consistency with LeverageCompression at full rank. The tau
+        parameter is kept for API compatibility but has no effect.
         """
         n_samples = 50
         A = np.random.randn(n_samples, 10)
@@ -85,17 +86,16 @@ class TestDirectCompression:
         energies = -np.linspace(0, 10, n_samples)  # -10 to 0
         coefficients = np.random.randn(10)
 
-        # Different tau values should give different results
+        # Different tau values should give the SAME results (tau is ignored)
         strategy_low = DirectCompression(tau=0.1)
         result_low = strategy_low.compress(A, energies, coefficients)
 
         strategy_high = DirectCompression(tau=10.0)
         result_high = strategy_high.compress(A, energies, coefficients)
 
-        # Results should differ (tau affects the weighting)
-        assert result_low.energy != result_high.energy
-        # Higher tau concentrates more on lowest energy (most negative)
-        assert result_high.energy < result_low.energy  # More negative with high tau
+        # Results should be identical (tau is ignored, count-proportional weights used)
+        assert result_low.energy == result_high.energy
+        np.testing.assert_array_equal(result_low.leverage_scores, result_high.leverage_scores)
 
     def test_empty_input(self):
         """Should handle empty input gracefully."""
@@ -188,9 +188,11 @@ class TestDirectCompressionEdgeCases:
         """Should handle large energy values without overflow."""
         strategy = DirectCompression(tau=1.0)
 
-        A = np.random.randn(50, 10)
-        # Large positive and negative energies
+        n_samples = 100
+        A = np.random.randn(n_samples, 10)
+        # Large positive and negative energies (must match n_samples)
         energies = np.array(list(range(-1000, -950)) + list(range(950, 1000)))
+        assert len(energies) == n_samples  # Ensure consistency
         coefficients = np.random.randn(10)
 
         result = strategy.compress(A, energies, coefficients)

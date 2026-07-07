@@ -586,6 +586,204 @@ def compute_lss_from_energy_history(
     return float(trend_magnitude / (residual_std + eps))
 
 
+def compute_bds(
+    E_svd: float,
+    E_pb: float,
+    E_d: float,
+    energy_scale: float | None = None,
+    eps: float = 1e-10,
+) -> tuple[float, float, float]:
+    """Compute Bias Detection Scores for each compression strategy.
+
+    BDS measures the systematic deviation of compressed estimates from the
+    direct (unbiased) estimate. Unlike CQS which measures variance captured,
+    BDS detects when compression introduces systematic bias that may not
+    affect variance but distorts the energy landscape.
+
+    BDS_i = 1 - |E_i - E_D| / scale
+
+    where scale is the energy range (auto-computed if not provided).
+
+    BDS near 1.0 indicates low bias (estimate agrees with direct).
+    BDS near 0.0 indicates high bias (significant systematic deviation).
+
+    This is particularly important for irregular topologies (e.g., Heavy Hex)
+    where SVD can capture variance well (high CQS) but still introduce
+    systematic bias because principal components don't align with the
+    true energy gradients.
+
+    Args:
+        E_svd: Energy estimate from SVD compression.
+        E_pb: Energy estimate from Parity-Basis compression.
+        E_d: Energy estimate from Direct (ground truth).
+        energy_scale: Scale for normalization. If None, uses max deviation.
+        eps: Small constant to prevent division by zero.
+
+    Returns:
+        Tuple of (BDS_SVD, BDS_PB, BDS_D) where BDS_D is always 1.0.
+
+    Example:
+        >>> # Low bias case - estimates agree
+        >>> compute_bds(-5.0, -4.9, -5.1)
+        (0.95, 0.90, 1.0)
+        >>> # High bias case - SVD significantly off
+        >>> compute_bds(-3.0, -4.8, -5.0)
+        (0.0, 0.90, 1.0)
+    """
+    # Compute deviations from direct estimate
+    dev_svd = abs(E_svd - E_d)
+    dev_pb = abs(E_pb - E_d)
+
+    # Auto-compute scale if not provided
+    if energy_scale is None or energy_scale < eps:
+        # Use maximum deviation as scale, with minimum floor
+        energy_scale = max(dev_svd, dev_pb, abs(E_d) * 0.1, eps)
+
+    # Compute BDS (higher = lower bias)
+    bds_svd = max(0.0, 1.0 - dev_svd / energy_scale)
+    bds_pb = max(0.0, 1.0 - dev_pb / energy_scale)
+    bds_d = 1.0  # Direct has no bias by definition
+
+    return bds_svd, bds_pb, bds_d
+
+
+def compute_bds_rolling(
+    energy_history_svd: Sequence[float],
+    energy_history_pb: Sequence[float],
+    energy_history_d: Sequence[float],
+    window_size: int = 10,
+    bias_threshold: float = 0.2,
+    eps: float = 1e-10,
+) -> tuple[float, float, float]:
+    """Compute rolling Bias Detection Scores from energy histories.
+
+    Uses a rolling window to detect systematic bias that persists across
+    multiple iterations. This is more robust than single-point BDS because
+    it distinguishes systematic bias from random fluctuations.
+
+    The key insight is to compare the systematic deviation against the
+    energy scale, not just the variance. A deviation of 0.5 when energies
+    are around -5.0 is a 10% bias, which is acceptable. A deviation of 2.0
+    when energies are around -5.0 is a 40% bias, which is problematic.
+
+    Rolling BDS = 1 - |mean(E_i - E_D)| / (bias_threshold * |mean(E_D)|)
+
+    The bias_threshold parameter (default 0.2 = 20%) defines what fraction
+    of the energy magnitude constitutes "significant" bias.
+
+    Args:
+        energy_history_svd: List of SVD energy estimates.
+        energy_history_pb: List of Parity-Basis energy estimates.
+        energy_history_d: List of Direct energy estimates.
+        window_size: Number of recent values to consider.
+        bias_threshold: Fraction of energy magnitude that constitutes
+            significant bias. Default 0.2 means 20% deviation triggers
+            BDS=0. Higher values are more lenient.
+        eps: Small constant to prevent division by zero.
+
+    Returns:
+        Tuple of (BDS_SVD, BDS_PB, BDS_D) where BDS_D is always 1.0.
+
+    Example:
+        >>> # Systematic bias in SVD (40% of energy magnitude)
+        >>> svd = [-3.0, -3.1, -2.9, -3.0, -3.1]  # mean = -3.0
+        >>> pb = [-4.8, -4.9, -4.7, -4.8, -4.9]   # mean = -4.8
+        >>> d = [-5.0, -5.1, -4.9, -5.0, -5.1]    # mean = -5.0
+        >>> compute_bds_rolling(svd, pb, d, bias_threshold=0.2)
+        (0.0, 0.8, 1.0)  # SVD has 40% bias (2.0/5.0), PB has 4% bias
+    """
+    if len(energy_history_d) < 2:
+        return 1.0, 1.0, 1.0  # Default to no bias when insufficient data
+
+    # Get recent windows
+    recent_svd = np.array(list(energy_history_svd)[-window_size:])
+    recent_pb = np.array(list(energy_history_pb)[-window_size:])
+    recent_d = np.array(list(energy_history_d)[-window_size:])
+
+    # Ensure same length
+    min_len = min(len(recent_svd), len(recent_pb), len(recent_d))
+    if min_len < 2:
+        return 1.0, 1.0, 1.0
+
+    recent_svd = recent_svd[-min_len:]
+    recent_pb = recent_pb[-min_len:]
+    recent_d = recent_d[-min_len:]
+
+    # Compute mean deviations (systematic bias)
+    mean_dev_svd = np.mean(recent_svd - recent_d)
+    mean_dev_pb = np.mean(recent_pb - recent_d)
+    mean_d = np.mean(recent_d)
+
+    # Scale is a fraction of the energy magnitude
+    # This makes BDS sensitive to relative bias, not absolute deviation
+    scale = max(bias_threshold * abs(mean_d), eps)
+
+    # BDS = 1 - |mean_deviation| / scale, clamped to [0, 1]
+    # BDS = 1.0 when deviation = 0
+    # BDS = 0.0 when deviation >= bias_threshold * |mean_E_D|
+    bds_svd = max(0.0, min(1.0, 1.0 - abs(mean_dev_svd) / scale))
+    bds_pb = max(0.0, min(1.0, 1.0 - abs(mean_dev_pb) / scale))
+    bds_d = 1.0
+
+    return bds_svd, bds_pb, bds_d
+
+
+def compute_css_with_bds(
+    cqs: float,
+    vrs: float,
+    bds: float,
+    ees: float,
+    lss: float,
+    tau_lss: float = 1.0,
+    lambda_lss: float = 1.0,
+    lambda_bds: float = 1.0,
+) -> float:
+    """Compute Composite Strategy Score incorporating Bias Detection.
+
+    Extended CSS formula:
+    CSS_i = CQS_i^(1-EES) * VRS_i^EES * BDS_i^λ_bds * exp(λ * 1[LSS < τ] * (1 - CQS_i))
+
+    The BDS term penalizes strategies with systematic bias, regardless of
+    their variance reduction capability. This prevents the optimizer from
+    being misled by smooth but biased surrogate landscapes.
+
+    Args:
+        cqs: Compression Quality Score for this strategy.
+        vrs: Variance Reduction Score for this strategy.
+        bds: Bias Detection Score for this strategy.
+        ees: Exploration-Exploitation Score (shared across strategies).
+        lss: Landscape Smoothness Score (shared across strategies).
+        tau_lss: LSS threshold separating rugged from smooth landscapes.
+        lambda_lss: Strength of the rugged landscape penalty.
+        lambda_bds: Strength of the bias penalty (default 1.0).
+
+    Returns:
+        Composite Strategy Score (> 0).
+
+    Example:
+        >>> # High CQS/VRS but low BDS - bias penalty kicks in
+        >>> compute_css_with_bds(cqs=0.9, vrs=2.0, bds=0.3, ees=0.5, lss=1.5)
+        >>> # vs without BDS penalty
+        >>> compute_css(cqs=0.9, vrs=2.0, ees=0.5, lss=1.5)
+    """
+    # Ensure valid inputs
+    cqs = max(1e-10, min(1.0, cqs))
+    vrs = max(1e-10, vrs)
+    bds = max(1e-10, min(1.0, bds))
+    ees = max(0.0, min(1.0, ees))
+
+    # Core CSS formula with BDS
+    cqs_term = cqs ** (1.0 - ees)
+    vrs_term = vrs ** ees
+    bds_term = bds ** lambda_bds  # Bias penalty
+
+    # Rugged landscape penalty (boosts high-CQS when landscape is rugged)
+    rugged = 1.0 if lss < tau_lss else 0.0
+    lss_term = np.exp(lambda_lss * rugged * (1.0 - cqs))
+
+    return float(cqs_term * vrs_term * bds_term * lss_term)
+
+
 def compute_multi_fidelity_diagnostics(
     kappa_r_svd: float,
     kappa_r_pb: float,

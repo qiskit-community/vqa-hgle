@@ -39,7 +39,10 @@ class ParityBasisCompression:
         smoothing_rank: If set, cap rank at this value for deliberate smoothing.
             Only used when rank_mode="top_k". Enables controlled frequency-selective
             smoothing with known, closed-form residual.
-        tau: Temperature parameter for Boltzmann weighting (default: 1.0).
+        tau: Temperature parameter for weighting. Default: 0.0, which gives
+            count-proportional weights (matching LeverageCompression at full rank).
+            Higher values bias toward low-energy samples (NOT recommended for
+            expected energy estimation).
         eps: Threshold for detecting non-zero coefficients (default: 1e-10).
 
     Example:
@@ -56,7 +59,7 @@ class ParityBasisCompression:
 
     rank_mode: Literal["exact", "top_k"] = "exact"
     smoothing_rank: int | None = None
-    tau: float = 1.0
+    tau: float = 0.0  # Default to count-weighted (tau→0 gives sample mean)
     eps: float = 1e-10
 
     def compress(
