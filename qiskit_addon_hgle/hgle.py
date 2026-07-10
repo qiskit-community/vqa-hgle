@@ -316,10 +316,10 @@ class HGLE:
                     stacklevel=2,
                 )
 
-        # For gradient-based optimizers, we could potentially provide gradients
-        # from HGLE's quadratic surrogate, but this requires changes to HGLESampler.
-        # For now, let scipy use finite differences for gradient-based methods.
-        # Future enhancement: implement objective.gradient(params) in HGLESampler.
+        # For gradient-based optimizers, provide the gradient method from HGLE
+        # This uses finite differences but with HGLE-appropriate step sizes
+        if method in GRADIENT_BASED_OPTIMIZERS:
+            minimize_kwargs["jac"] = objective.gradient
 
         result = minimize(objective, x0, **minimize_kwargs)
         return result.x, result.fun

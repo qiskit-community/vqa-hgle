@@ -330,3 +330,48 @@ class AdaptiveHGLE:
         if self._hgle_sampler is None:
             return []
         return self._hgle_sampler.history
+
+    def gradient(
+        self,
+        params: NDArray[np.float64],
+        epsilon: float = 1e-4,
+        method: str = "central",
+    ) -> NDArray[np.float64]:
+        """Compute gradient using finite differences.
+
+        This method provides gradients for use with gradient-based scipy optimizers
+        (L-BFGS-B, BFGS, CG, SLSQP, TNC). Delegates to the underlying HGLESampler
+        after initialization.
+
+        Args:
+            params: Parameter values at which to compute the gradient.
+            epsilon: Step size for finite differences. Default 1e-4.
+            method: Differentiation method - "central" or "forward".
+
+        Returns:
+            Gradient vector of shape (n_params,).
+        """
+        params = np.asarray(params, dtype=np.float64)
+        n = len(params)
+        grad = np.zeros(n)
+
+        if method == "central":
+            for i in range(n):
+                params_plus = params.copy()
+                params_minus = params.copy()
+                params_plus[i] += epsilon
+                params_minus[i] -= epsilon
+                f_plus = self(params_plus)
+                f_minus = self(params_minus)
+                grad[i] = (f_plus - f_minus) / (2 * epsilon)
+        elif method == "forward":
+            f0 = self(params)
+            for i in range(n):
+                params_plus = params.copy()
+                params_plus[i] += epsilon
+                f_plus = self(params_plus)
+                grad[i] = (f_plus - f0) / epsilon
+        else:
+            raise ValueError(f"Unknown gradient method: {method}. Use 'central' or 'forward'.")
+
+        return grad

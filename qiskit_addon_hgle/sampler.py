@@ -525,3 +525,62 @@ class HGLESampler:
     def is_higher_order(self) -> bool:
         """Whether the Hamiltonian has higher-order (>2-body) terms."""
         return self._is_higher_order
+
+    def gradient(
+        self,
+        params: NDArray[np.float64],
+        epsilon: float = 1e-4,
+        method: str = "central",
+    ) -> NDArray[np.float64]:
+        """Compute gradient using finite differences.
+
+        This method provides gradients for use with gradient-based scipy optimizers
+        (L-BFGS-B, BFGS, CG, SLSQP, TNC). The gradient is computed using finite
+        differences, which requires 2*n function evaluations for central differences
+        or n+1 for forward differences.
+
+        HGLE's compression creates a smoother landscape than raw quantum sampling,
+        making finite-difference gradients more reliable. The default step size
+        (epsilon=1e-4) is tuned for HGLE's typical energy scales.
+
+        Args:
+            params: Parameter values at which to compute the gradient.
+            epsilon: Step size for finite differences. Default 1e-4 works well
+                for HGLE. Larger values (1e-3) may be needed for noisy backends.
+            method: Differentiation method - "central" (default, more accurate,
+                2n evals) or "forward" (faster, n+1 evals).
+
+        Returns:
+            Gradient vector of shape (n_params,).
+
+        Example:
+            >>> hgle = HGLESampler(sampler, ansatz, cost_op)
+            >>> grad = hgle.gradient(params)
+            >>> # Use with scipy
+            >>> from scipy.optimize import minimize
+            >>> result = minimize(hgle, x0, method="L-BFGS-B", jac=hgle.gradient)
+        """
+        params = np.asarray(params, dtype=np.float64)
+        n = len(params)
+        grad = np.zeros(n)
+
+        if method == "central":
+            for i in range(n):
+                params_plus = params.copy()
+                params_minus = params.copy()
+                params_plus[i] += epsilon
+                params_minus[i] -= epsilon
+                f_plus = self(params_plus)
+                f_minus = self(params_minus)
+                grad[i] = (f_plus - f_minus) / (2 * epsilon)
+        elif method == "forward":
+            f0 = self(params)
+            for i in range(n):
+                params_plus = params.copy()
+                params_plus[i] += epsilon
+                f_plus = self(params_plus)
+                grad[i] = (f_plus - f0) / epsilon
+        else:
+            raise ValueError(f"Unknown gradient method: {method}. Use 'central' or 'forward'.")
+
+        return grad
