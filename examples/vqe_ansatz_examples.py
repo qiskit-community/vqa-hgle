@@ -275,7 +275,7 @@ def example_hgle_class():
     ansatzes = {
         "EfficientSU2": create_efficient_su2(n_qubits, reps=1),
         "RealAmplitudes": create_real_amplitudes(n_qubits, reps=1),
-        "TwoLocal": TwoLocal(n_qubits, "ry", "cx", reps=1),
+        "TwoLocal": create_two_local(n_qubits, ["ry"], "cx", "linear", reps=1),
     }
 
     print(f"\n{'Ansatz':<18} {'Params':<8} {'Energy':<12} {'Evals':<8} {'Time (s)':<10}")
@@ -508,7 +508,7 @@ def example_convergence_comparison():
     ansatzes = {
         "EfficientSU2": create_efficient_su2(n_qubits, reps=2),
         "RealAmplitudes": create_real_amplitudes(n_qubits, reps=2),
-        "TwoLocal": TwoLocal(n_qubits, "ry", "cz", reps=2),
+        "TwoLocal": create_two_local(n_qubits, ["ry"], "cz", "linear", reps=2),
     }
 
     results = {}

@@ -2,8 +2,8 @@
 
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Callable
+from dataclasses import dataclass, field
+from typing import Callable, Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -15,6 +15,16 @@ from .adaptive import AdaptiveConfig, AdaptiveHGLE
 from .diagnostics import HESDiagnostics
 from .sampler import HGLEConfig, HGLESampler
 from .trust_region import HGLETrustRegion, TrustRegionConfig
+
+
+# Scipy optimizers that are gradient-free (work well with HGLE)
+GRADIENT_FREE_OPTIMIZERS = {"COBYLA", "Nelder-Mead", "Powell"}
+
+# Scipy optimizers that benefit from gradients (HGLE can provide via surrogate)
+GRADIENT_BASED_OPTIMIZERS = {"L-BFGS-B", "BFGS", "CG", "SLSQP", "TNC"}
+
+# All supported scipy optimizer methods
+SUPPORTED_SCIPY_OPTIMIZERS = GRADIENT_FREE_OPTIMIZERS | GRADIENT_BASED_OPTIMIZERS
 
 
 @dataclass
@@ -58,10 +68,16 @@ class HGLE:
         optimizer: Classical optimizer. Can be:
             - "trust-region": HGLE's co-designed trust-region (default)
             - "adaptive": AdaptiveHGLE with auto-configuration
+            - A scipy.optimize.minimize method name (e.g., "COBYLA", "L-BFGS-B",
+              "Nelder-Mead", "Powell", "BFGS", "CG", "SLSQP")
             - A callable matching the scipy Minimizer protocol
         hgle_config: Configuration for HGLESampler (if not adaptive).
         adaptive_config: Configuration for AdaptiveHGLE (if adaptive).
         trust_region_config: Configuration for trust-region optimizer.
+        optimizer_options: Options passed to scipy.optimize.minimize. If not provided,
+            sensible defaults are used based on the optimizer method.
+        bounds: Parameter bounds as sequence of (min, max) tuples. Supported by
+            L-BFGS-B, SLSQP, and TNC optimizers.
         initial_point: Initial parameter values.
         callback: Called after each iteration with (iter, params, energy, metadata).
 
@@ -76,6 +92,19 @@ class HGLE:
         >>>
         >>> print(f"Energy: {result.eigenvalue:.4f}")
         >>> print(f"Regime: {result.selected_regime}")
+
+        Using scipy optimizers:
+
+        >>> # Gradient-free optimizer
+        >>> hgle = HGLE(sampler, ansatz, optimizer="Powell")
+        >>>
+        >>> # Gradient-based optimizer with custom options
+        >>> hgle = HGLE(
+        ...     sampler, ansatz,
+        ...     optimizer="L-BFGS-B",
+        ...     optimizer_options={"maxiter": 100, "gtol": 1e-6},
+        ...     bounds=[(-np.pi, np.pi)] * ansatz.num_parameters,
+        ... )
     """
 
     def __init__(
@@ -87,17 +116,42 @@ class HGLE:
         hgle_config: HGLEConfig | None = None,
         adaptive_config: AdaptiveConfig | None = None,
         trust_region_config: TrustRegionConfig | None = None,
+        optimizer_options: dict[str, Any] | None = None,
+        bounds: Sequence[tuple[float, float]] | None = None,
         initial_point: NDArray[np.float64] | None = None,
         callback: Callable[[int, NDArray, float, dict], None] | None = None,
     ):
         self._sampler = sampler
         self._ansatz = ansatz
-        self._optimizer = optimizer
         self._hgle_config = hgle_config
         self._adaptive_config = adaptive_config
         self._trust_region_config = trust_region_config or TrustRegionConfig()
+        self._optimizer_options = optimizer_options
+        self._bounds = bounds
         self._initial_point = initial_point
         self._callback = callback
+
+        # Normalize and validate optimizer
+        if isinstance(optimizer, str):
+            if optimizer in ("adaptive", "trust-region"):
+                self._optimizer = optimizer
+            else:
+                # Try case-insensitive match for scipy methods
+                optimizer_upper = optimizer.upper()
+                matched = None
+                for opt in SUPPORTED_SCIPY_OPTIMIZERS:
+                    if opt.upper() == optimizer_upper:
+                        matched = opt
+                        break
+                if matched:
+                    self._optimizer = matched
+                else:
+                    raise ValueError(
+                        f"Unknown optimizer: {optimizer}. Supported optimizers are: "
+                        f"'adaptive', 'trust-region', or scipy methods: {sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
+                    )
+        else:
+            self._optimizer = optimizer
 
     @classmethod
     def supports_aux_operators(cls) -> bool:
@@ -150,16 +204,19 @@ class HGLE:
             opt_result = tr_optimizer.minimize(x0, track_history=True)
             optimal_point = opt_result.optimal_params
             optimal_value = opt_result.optimal_value
-        elif callable(self._optimizer) and self._optimizer not in ("adaptive", "trust-region"):
+        elif callable(self._optimizer):
             result = self._optimizer(objective, x0)
             optimal_point = result.x
             optimal_value = result.fun
+        elif isinstance(self._optimizer, str) and self._optimizer in SUPPORTED_SCIPY_OPTIMIZERS:
+            optimal_point, optimal_value = self._run_scipy_optimizer(
+                objective, x0, self._optimizer
+            )
         else:
-            from scipy.optimize import minimize
-
-            result = minimize(objective, x0, method="COBYLA", options={"maxiter": 200})
-            optimal_point = result.x
-            optimal_value = result.fun
+            # Default fallback to COBYLA
+            optimal_point, optimal_value = self._run_scipy_optimizer(
+                objective, x0, "COBYLA"
+            )
 
         diagnostics = None
         selected_regime = None
@@ -196,6 +253,76 @@ class HGLE:
             kappa_history=kappa_history,
             selected_regime=selected_regime,
         )
+
+    def _get_default_options(self, method: str) -> dict[str, Any]:
+        """Get default optimizer options for a given scipy method.
+
+        Args:
+            method: The scipy.optimize.minimize method name.
+
+        Returns:
+            Dictionary of default options appropriate for the method.
+        """
+        defaults = {
+            "COBYLA": {"maxiter": 200, "rhobeg": 0.5},
+            "Nelder-Mead": {"maxiter": 200, "xatol": 1e-4, "fatol": 1e-4},
+            "Powell": {"maxiter": 200, "ftol": 1e-4, "xtol": 1e-4},
+            "L-BFGS-B": {"maxiter": 200, "gtol": 1e-5},
+            "BFGS": {"maxiter": 200, "gtol": 1e-5},
+            "CG": {"maxiter": 200, "gtol": 1e-5},
+            "SLSQP": {"maxiter": 200, "ftol": 1e-6},
+            "TNC": {"maxfun": 200, "gtol": 1e-5},
+        }
+        return defaults.get(method, {"maxiter": 200})
+
+    def _run_scipy_optimizer(
+        self,
+        objective: HGLESampler | AdaptiveHGLE,
+        x0: NDArray[np.float64],
+        method: str,
+    ) -> tuple[NDArray[np.float64], float]:
+        """Run scipy.optimize.minimize with appropriate configuration.
+
+        Args:
+            objective: The HGLE objective function (callable).
+            x0: Initial parameter values.
+            method: The scipy.optimize.minimize method name.
+
+        Returns:
+            Tuple of (optimal_point, optimal_value).
+        """
+        from scipy.optimize import minimize
+
+        # Build options: user options override defaults
+        options = self._get_default_options(method)
+        if self._optimizer_options:
+            options.update(self._optimizer_options)
+
+        # Prepare minimize kwargs
+        minimize_kwargs: dict[str, Any] = {
+            "method": method,
+            "options": options,
+        }
+
+        # Add bounds if provided and supported
+        if self._bounds is not None:
+            if method in {"L-BFGS-B", "SLSQP", "TNC"}:
+                minimize_kwargs["bounds"] = self._bounds
+            else:
+                import warnings
+                warnings.warn(
+                    f"Bounds are not supported by {method} optimizer and will be ignored.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+        # For gradient-based optimizers, we could potentially provide gradients
+        # from HGLE's quadratic surrogate, but this requires changes to HGLESampler.
+        # For now, let scipy use finite differences for gradient-based methods.
+        # Future enhancement: implement objective.gradient(params) in HGLESampler.
+
+        result = minimize(objective, x0, **minimize_kwargs)
+        return result.x, result.fun
 
     @property
     def ansatz(self) -> QuantumCircuit:
