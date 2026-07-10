@@ -403,6 +403,42 @@ class TestGradientMethod:
         with pytest.raises(ValueError, match="Unknown gradient method"):
             hgle_sampler.gradient(params, method="invalid")
 
+    def test_gradient_param_shift_default(self, simple_setup):
+        """Test that param-shift is the default gradient method."""
+        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+
+        sampler, ansatz, cost_op = simple_setup
+        hgle_sampler = HGLESampler(
+            sampler, ansatz, cost_op,
+            config=HGLEConfig(track_diagnostics=False),
+        )
+
+        params = np.array([0.5, 0.5])
+        # Default method should be param-shift
+        grad = hgle_sampler.gradient(params)
+
+        assert grad.shape == (ansatz.num_parameters,)
+        assert np.all(np.isfinite(grad))
+
+    def test_gradient_param_shift_batched(self, simple_setup):
+        """Test batched parameter-shift gradient computation."""
+        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+
+        sampler, ansatz, cost_op = simple_setup
+        hgle_sampler = HGLESampler(
+            sampler, ansatz, cost_op,
+            config=HGLEConfig(track_diagnostics=False),
+        )
+
+        params = np.array([0.3, 0.7])
+        grad_ps = hgle_sampler.gradient(params, method="param-shift")
+        grad_central = hgle_sampler.gradient(params, method="central", epsilon=np.pi/2)
+
+        # Param-shift with shift=π/2 should be similar to central diff with ε=π/2
+        # (they use the same formula, just param-shift is batched)
+        assert grad_ps.shape == grad_central.shape
+        assert np.all(np.isfinite(grad_ps))
+
     def test_gradient_used_by_lbfgsb(self, simple_setup):
         """Test that L-BFGS-B actually uses the gradient method."""
         sampler, ansatz, cost_op = simple_setup

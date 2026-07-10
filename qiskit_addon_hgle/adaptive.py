@@ -335,27 +335,52 @@ class AdaptiveHGLE:
         self,
         params: NDArray[np.float64],
         epsilon: float = 1e-4,
-        method: str = "central",
+        method: str = "param-shift",
     ) -> NDArray[np.float64]:
-        """Compute gradient using finite differences.
+        """Compute gradient of HGLE energy with respect to parameters.
 
         This method provides gradients for use with gradient-based scipy optimizers
-        (L-BFGS-B, BFGS, CG, SLSQP, TNC). Delegates to the underlying HGLESampler
-        after initialization.
+        (L-BFGS-B, BFGS, CG, SLSQP, TNC).
+
+        After initialization (first __call__), delegates to the underlying
+        HGLESampler's gradient method. Before initialization, uses finite
+        differences through __call__ which triggers pilot sampling.
 
         Args:
             params: Parameter values at which to compute the gradient.
-            epsilon: Step size for finite differences. Default 1e-4.
-            method: Differentiation method - "central" or "forward".
+            epsilon: Step size for finite differences (only used when method is
+                "central" or "forward"). Default 1e-4.
+            method: Differentiation method:
+                - "param-shift" (default): Parameter-shift rule with batched
+                  circuit execution. Exact for rotation gates, 2p circuit evals.
+                - "central": Central finite differences, 2p circuit evals.
+                - "forward": Forward finite differences, p+1 circuit evals.
 
         Returns:
             Gradient vector of shape (n_params,).
         """
+        # If initialized, delegate to HGLESampler for optimized batched execution
+        if self._initialized and self._hgle_sampler is not None:
+            return self._hgle_sampler.gradient(params, epsilon=epsilon, method=method)
+
+        # Before initialization, use finite differences through __call__
+        # This will trigger pilot sampling on first call
         params = np.asarray(params, dtype=np.float64)
         n = len(params)
         grad = np.zeros(n)
 
-        if method == "central":
+        if method == "param-shift":
+            # Fall back to central diff - can't batch before initialization
+            shift = np.pi / 2
+            for i in range(n):
+                params_plus = params.copy()
+                params_minus = params.copy()
+                params_plus[i] += shift
+                params_minus[i] -= shift
+                f_plus = self(params_plus)
+                f_minus = self(params_minus)
+                grad[i] = (f_plus - f_minus) / 2
+        elif method == "central":
             for i in range(n):
                 params_plus = params.copy()
                 params_minus = params.copy()
@@ -372,6 +397,9 @@ class AdaptiveHGLE:
                 f_plus = self(params_plus)
                 grad[i] = (f_plus - f0) / epsilon
         else:
-            raise ValueError(f"Unknown gradient method: {method}. Use 'central' or 'forward'.")
+            raise ValueError(
+                f"Unknown gradient method: {method}. "
+                "Use 'param-shift', 'central', or 'forward'."
+            )
 
         return grad

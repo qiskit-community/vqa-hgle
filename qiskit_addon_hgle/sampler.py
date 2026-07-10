@@ -530,25 +530,22 @@ class HGLESampler:
         self,
         params: NDArray[np.float64],
         epsilon: float = 1e-4,
-        method: str = "central",
+        method: str = "param-shift",
     ) -> NDArray[np.float64]:
-        """Compute gradient using finite differences.
+        """Compute gradient of HGLE energy with respect to parameters.
 
         This method provides gradients for use with gradient-based scipy optimizers
-        (L-BFGS-B, BFGS, CG, SLSQP, TNC). The gradient is computed using finite
-        differences, which requires 2*n function evaluations for central differences
-        or n+1 for forward differences.
-
-        HGLE's compression creates a smoother landscape than raw quantum sampling,
-        making finite-difference gradients more reliable. The default step size
-        (epsilon=1e-4) is tuned for HGLE's typical energy scales.
+        (L-BFGS-B, BFGS, CG, SLSQP, TNC).
 
         Args:
             params: Parameter values at which to compute the gradient.
-            epsilon: Step size for finite differences. Default 1e-4 works well
-                for HGLE. Larger values (1e-3) may be needed for noisy backends.
-            method: Differentiation method - "central" (default, more accurate,
-                2n evals) or "forward" (faster, n+1 evals).
+            epsilon: Step size for finite differences (only used when method is
+                "central" or "forward"). Default 1e-4.
+            method: Differentiation method:
+                - "param-shift" (default): Parameter-shift rule with batched
+                  circuit execution. Exact for rotation gates, 2p circuit evals.
+                - "central": Central finite differences, 2p circuit evals.
+                - "forward": Forward finite differences, p+1 circuit evals.
 
         Returns:
             Gradient vector of shape (n_params,).
@@ -562,9 +559,107 @@ class HGLESampler:
         """
         params = np.asarray(params, dtype=np.float64)
         n = len(params)
+
+        if method == "param-shift":
+            return self._gradient_param_shift_batched(params)
+        elif method == "central":
+            return self._gradient_finite_diff(params, epsilon, central=True)
+        elif method == "forward":
+            return self._gradient_finite_diff(params, epsilon, central=False)
+        else:
+            raise ValueError(
+                f"Unknown gradient method: {method}. "
+                "Use 'param-shift', 'central', or 'forward'."
+            )
+
+    def _gradient_param_shift_batched(
+        self, params: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
+        """Compute gradient using parameter-shift rule with batched execution.
+
+        Uses the parameter-shift rule: ∂E/∂θ_i = [E(θ_i + π/2) - E(θ_i - π/2)] / 2
+
+        This implementation batches all 2p shifted parameter sets into a single
+        sampler.run() call, which is more efficient for backends that support
+        batch execution (hardware, cloud simulators).
+
+        Args:
+            params: Parameter values at which to compute the gradient.
+
+        Returns:
+            Gradient vector of shape (n_params,).
+        """
+        n = len(params)
+        shift = np.pi / 2
+
+        # Build all shifted parameter sets: [θ+shift_0, θ-shift_0, θ+shift_1, ...]
+        shifted_params = []
+        for i in range(n):
+            params_plus = params.copy()
+            params_minus = params.copy()
+            params_plus[i] += shift
+            params_minus[i] -= shift
+            shifted_params.append(params_plus)
+            shifted_params.append(params_minus)
+
+        # Batch execute all circuits
+        pubs = [(self._circuit, p) for p in shifted_params]
+        job = self._sampler.run(pubs, shots=self._config.n_samples)
+        results = job.result()
+
+        # Compute HGLE energy for each shifted parameter set
+        energies = []
+        for idx, pub_result in enumerate(results):
+            counts = _extract_counts(pub_result)
+
+            if self._is_higher_order:
+                A, sample_energies = build_higher_order_features(
+                    counts, self._interactions, self._coefficients
+                )
+            else:
+                A, sample_energies = build_ising_features(
+                    counts, self._edges, self._coefficients
+                )
+
+            compression = self._strategy.compress(
+                A,
+                sample_energies,
+                self._coefficients,
+                rank=self._config.rank,
+                rank_fraction=self._config.rank_fraction,
+            )
+            energies.append(compression.energy)
+
+        # Compute gradients from paired energies
+        grad = np.zeros(n)
+        for i in range(n):
+            e_plus = energies[2 * i]
+            e_minus = energies[2 * i + 1]
+            grad[i] = (e_plus - e_minus) / 2
+
+        return grad
+
+    def _gradient_finite_diff(
+        self,
+        params: NDArray[np.float64],
+        epsilon: float,
+        central: bool = True,
+    ) -> NDArray[np.float64]:
+        """Compute gradient using finite differences.
+
+        Args:
+            params: Parameter values at which to compute the gradient.
+            epsilon: Step size for finite differences.
+            central: If True, use central differences (2n evals).
+                If False, use forward differences (n+1 evals).
+
+        Returns:
+            Gradient vector of shape (n_params,).
+        """
+        n = len(params)
         grad = np.zeros(n)
 
-        if method == "central":
+        if central:
             for i in range(n):
                 params_plus = params.copy()
                 params_minus = params.copy()
@@ -573,14 +668,12 @@ class HGLESampler:
                 f_plus = self(params_plus)
                 f_minus = self(params_minus)
                 grad[i] = (f_plus - f_minus) / (2 * epsilon)
-        elif method == "forward":
+        else:
             f0 = self(params)
             for i in range(n):
                 params_plus = params.copy()
                 params_plus[i] += epsilon
                 f_plus = self(params_plus)
                 grad[i] = (f_plus - f0) / epsilon
-        else:
-            raise ValueError(f"Unknown gradient method: {method}. Use 'central' or 'forward'.")
 
         return grad
