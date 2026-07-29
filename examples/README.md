@@ -29,6 +29,11 @@ uv run python examples/multi_fidelity_maxcut_comparison.py
 uv run python examples/multi_fidelity_mis_comparison.py
 uv run python examples/multi_fidelity_dfo_example.py
 uv run python examples/multi_fidelity_strategy_compatibility.py
+
+# Run HGLE on a DIMACS-format graph file (MaxCut or MIS)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem maxcut --simulator statevector
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem mis \
+    --simulator matrix_product_state --bond-dimension 64 --optimizer crvg
 ```
 
 ## Available Examples
@@ -386,6 +391,61 @@ example_convergence_tracking()
 # Real-world: task distribution
 example_real_world_scenario()
 ```
+
+### `run_dimacs_graph.py`
+
+Command-line script that reads a graph in DIMACS edge-list format
+(`p edge <n> <m>` / `e <u> <v> [weight]`, 1-indexed) and runs QAOA on it,
+for either MaxCut or MIS, with the simulator and optimizer chosen via
+flags. HGLE compression can be toggled on/off for a direct comparison
+against a plain sample-mean baseline.
+
+```bash
+# MaxCut, exact statevector simulation, HGLE adaptive optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem maxcut --simulator statevector --optimizer adaptive \
+    --reps 2 --shots 1024 --maxiter 200 --seed 0
+
+# MIS (DIMACS edges = conflict graph), Aer statevector backend, CRVG optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem mis --simulator aer_statevector --optimizer crvg
+
+# Large instance via MPS simulation with a specified bond dimension
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem maxcut --simulator matrix_product_state --bond-dimension 64
+
+# Baseline without HGLE compression (scipy optimizers only)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --no-hgle --optimizer COBYLA
+
+# Hardware-efficient ansatz instead of QAOA (works with HGLE on or off)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficient_su2
+
+# TwoLocal with custom rotation/entanglement blocks
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_local \
+    --rotation-blocks ry rz --entanglement-blocks cz --entanglement full
+```
+
+**Options:**
+| Flag | Description |
+|------|-------------|
+| `--problem` | `maxcut` or `mis` (DIMACS edges are read as the MIS conflict graph) |
+| `--mis-penalty` | Penalty coefficient for MIS's edge-conflict term (default: 2.0) |
+| `--ansatz` | `qaoa` (built from the cost Hamiltonian, default), `efficient_su2`, `real_amplitudes`, or `two_local` (the latter three are problem-agnostic, built from qubit count alone) |
+| `--rotation-blocks` | Rotation gate name(s) for `--ansatz two_local` (default: `ry`) |
+| `--entanglement-blocks` | Entanglement gate name(s) for `--ansatz two_local` (default: `cx`) |
+| `--entanglement` | Entanglement pattern for `--ansatz two_local`, e.g. `linear`, `full`, `circular` (default: `linear`) |
+| `--simulator` | `statevector` (exact), `aer_statevector` (AerSimulator, statevector method), or `matrix_product_state` (AerSimulator MPS method, for large qubit counts) |
+| `--bond-dimension` | MPS max bond dimension; only valid with `--simulator matrix_product_state` (default: 64) |
+| `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be a scipy method name (e.g. `COBYLA`), since `adaptive`/`trust-region`/`crvg` are HGLE-specific |
+| `--optimizer` | `adaptive`, `trust-region`, `crvg`, or a scipy method name (e.g. `COBYLA`) |
+| `--reps` | Circuit depth/repetitions `p` |
+| `--shots` | Shots per evaluation |
+| `--maxiter` | Maximum optimizer iterations |
+| `--seed` | Random seed for the initial point and sampler |
+
+Prints the final energy, (for MaxCut) estimated cut value, κ_r if HGLE is
+enabled, and — for graphs with ≤20 vertices — the brute-force optimum
+(max cut or max independent-set size) and approximation ratio.
 
 ## Choosing a Sampler
 
