@@ -85,6 +85,20 @@ class TestOptimizerValidation:
         hgle = HGLE(sampler, ansatz, optimizer="trust-region")
         assert hgle._optimizer == "trust-region"
 
+    def test_crvg_accepted(self, simple_setup):
+        """Test that 'crvg' is accepted."""
+        sampler, ansatz, _ = simple_setup
+        hgle = HGLE(sampler, ansatz, optimizer="crvg")
+        assert hgle._optimizer == "crvg"
+
+    def test_crvg_case_insensitive(self, simple_setup):
+        """Test that 'CRVG' (any case) normalizes to 'crvg'."""
+        sampler, ansatz, _ = simple_setup
+
+        for variant in ("CRVG", "Crvg", "cRvG"):
+            hgle = HGLE(sampler, ansatz, optimizer=variant)
+            assert hgle._optimizer == "crvg"
+
     def test_case_insensitive_optimizer(self, simple_setup):
         """Test that optimizer names are case-insensitive."""
         sampler, ansatz, _ = simple_setup
@@ -453,6 +467,57 @@ class TestGradientMethod:
         # If gradient is used, optimization should still work
         assert result is not None
         assert result.eigenvalue is not None
+
+
+class TestCRVGOptimizerDispatch:
+    """Tests for optimizer="crvg" end-to-end via HGLE.compute_minimum_eigenvalue."""
+
+    def test_crvg_runs_end_to_end(self, simple_setup):
+        """Test that optimizer="crvg" produces a valid HGLEResult."""
+        from qiskit_addon_hgle import CRVGConfig
+
+        sampler, ansatz, cost_op = simple_setup
+
+        hgle = HGLE(
+            sampler, ansatz,
+            optimizer="crvg",
+            crvg_config=CRVGConfig(max_iterations=30),
+            initial_point=np.array([0.3, 0.5]),
+        )
+        result = hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert result is not None
+        assert result.eigenvalue is not None
+        assert len(result.optimal_point) == ansatz.num_parameters
+
+    def test_crvg_default_config_used_when_not_specified(self, simple_setup):
+        """Test that CRVG runs with default config when crvg_config is omitted."""
+        sampler, ansatz, cost_op = simple_setup
+
+        hgle = HGLE(sampler, ansatz, optimizer="crvg", initial_point=np.array([0.3, 0.5]))
+        result = hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert result is not None
+        assert result.eigenvalue is not None
+
+    def test_crvg_uses_crvg_trust_region(self, simple_setup, monkeypatch):
+        """Test that the 'crvg' dispatch path actually invokes CRVGTrustRegion."""
+        import qiskit_addon_hgle.hgle as hgle_module
+
+        sampler, ansatz, cost_op = simple_setup
+        calls = {"count": 0}
+        original_minimize = hgle_module.CRVGTrustRegion.minimize
+
+        def spy_minimize(self, x0, **kwargs):
+            calls["count"] += 1
+            return original_minimize(self, x0, **kwargs)
+
+        monkeypatch.setattr(hgle_module.CRVGTrustRegion, "minimize", spy_minimize)
+
+        hgle = HGLE(sampler, ansatz, optimizer="crvg", initial_point=np.array([0.3, 0.5]))
+        hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert calls["count"] == 1
 
 
 class TestIntegration:

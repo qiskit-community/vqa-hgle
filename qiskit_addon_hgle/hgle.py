@@ -12,6 +12,7 @@ from qiskit.primitives import BaseSamplerV2
 from qiskit.quantum_info import SparsePauliOp
 
 from .adaptive import AdaptiveConfig, AdaptiveHGLE
+from .crvg_trust_region import CRVGConfig, CRVGTrustRegion
 from .diagnostics import HESDiagnostics
 from .sampler import HGLEConfig, HGLESampler
 from .trust_region import HGLETrustRegion, TrustRegionConfig
@@ -68,12 +69,15 @@ class HGLE:
         optimizer: Classical optimizer. Can be:
             - "trust-region": HGLE's co-designed trust-region (default)
             - "adaptive": AdaptiveHGLE with auto-configuration
+            - "crvg": SPIDER/STORM-style recursive variance-reduced gradient
+              trust region (see CRVGTrustRegion)
             - A scipy.optimize.minimize method name (e.g., "COBYLA", "L-BFGS-B",
               "Nelder-Mead", "Powell", "BFGS", "CG", "SLSQP")
             - A callable matching the scipy Minimizer protocol
         hgle_config: Configuration for HGLESampler (if not adaptive).
         adaptive_config: Configuration for AdaptiveHGLE (if adaptive).
         trust_region_config: Configuration for trust-region optimizer.
+        crvg_config: Configuration for the CRVG optimizer (if optimizer="crvg").
         optimizer_options: Options passed to scipy.optimize.minimize. If not provided,
             sensible defaults are used based on the optimizer method.
         bounds: Parameter bounds as sequence of (min, max) tuples. Supported by
@@ -116,6 +120,7 @@ class HGLE:
         hgle_config: HGLEConfig | None = None,
         adaptive_config: AdaptiveConfig | None = None,
         trust_region_config: TrustRegionConfig | None = None,
+        crvg_config: CRVGConfig | None = None,
         optimizer_options: dict[str, Any] | None = None,
         bounds: Sequence[tuple[float, float]] | None = None,
         initial_point: NDArray[np.float64] | None = None,
@@ -126,6 +131,7 @@ class HGLE:
         self._hgle_config = hgle_config
         self._adaptive_config = adaptive_config
         self._trust_region_config = trust_region_config or TrustRegionConfig()
+        self._crvg_config = crvg_config or CRVGConfig()
         self._optimizer_options = optimizer_options
         self._bounds = bounds
         self._initial_point = initial_point
@@ -135,6 +141,8 @@ class HGLE:
         if isinstance(optimizer, str):
             if optimizer in ("adaptive", "trust-region"):
                 self._optimizer = optimizer
+            elif optimizer.lower() == "crvg":
+                self._optimizer = "crvg"
             else:
                 # Try case-insensitive match for scipy methods
                 optimizer_upper = optimizer.upper()
@@ -148,7 +156,8 @@ class HGLE:
                 else:
                     raise ValueError(
                         f"Unknown optimizer: {optimizer}. Supported optimizers are: "
-                        f"'adaptive', 'trust-region', or scipy methods: {sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
+                        f"'adaptive', 'trust-region', 'crvg', or scipy methods: "
+                        f"{sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
                     )
         else:
             self._optimizer = optimizer
@@ -199,9 +208,16 @@ class HGLE:
             )
             use_trust_region = self._optimizer == "trust-region"
 
+        use_crvg = self._optimizer == "crvg"
+
         if use_trust_region:
             tr_optimizer = HGLETrustRegion(objective, n_params, self._trust_region_config)
             opt_result = tr_optimizer.minimize(x0, track_history=True)
+            optimal_point = opt_result.optimal_params
+            optimal_value = opt_result.optimal_value
+        elif use_crvg:
+            crvg_optimizer = CRVGTrustRegion(objective, n_params, self._crvg_config)
+            opt_result = crvg_optimizer.minimize(x0, track_history=True)
             optimal_point = opt_result.optimal_params
             optimal_value = opt_result.optimal_value
         elif callable(self._optimizer):
