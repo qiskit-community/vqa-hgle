@@ -34,7 +34,12 @@ class CRVGConfig:
             estimate (snapshot and recursive corrections alike).
         max_iterations: Maximum number of objective evaluations.
         func_tol: Stop early if the best value fails to improve by more than
-            this amount over a full epoch.
+            this amount for ``patience`` consecutive epochs.
+        patience: Number of consecutive non-improving epochs required before
+            declaring convergence. A single non-improving epoch is expected
+            even mid-optimization against a noisy objective (e.g. HGLE's
+            sampled energy estimator), so this guards against stopping too
+            early.
         snapshot_gradient_method: Method passed to ``objective.gradient(...)``
             for the once-per-epoch full-gradient snapshot, when the objective
             exposes a ``.gradient`` method (as
@@ -50,6 +55,7 @@ class CRVGConfig:
     clip_value: float = 2.0
     max_iterations: int = 1000
     func_tol: float = 1e-12
+    patience: int = 5
     snapshot_gradient_method: str = "param-shift"
 
     def to_crvg_params(self) -> CRVGParams:
@@ -60,6 +66,7 @@ class CRVGConfig:
             clip_value=self.clip_value,
             maxfev=self.max_iterations,
             tol_f=self.func_tol,
+            patience=self.patience,
         )
 
 

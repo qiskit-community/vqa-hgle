@@ -42,8 +42,14 @@ class CRVGParams:
         clip_value: Element-wise clipping bound applied to every gradient
             estimate (snapshot and recursive corrections alike).
         maxfev: Maximum number of objective (black-box) evaluations.
-        tol_f: Stop early if the best value improves by less than this
-            amount over a full epoch (snapshot-to-snapshot).
+        tol_f: Stop early if the best-so-far value fails to improve by more
+            than this amount for ``patience`` consecutive epochs. A single
+            non-improving epoch is expected even on a converging run against
+            a noisy/sampled objective (e.g. HGLE's leverage-weighted energy
+            estimator), so convergence requires sustained stagnation rather
+            than one unlucky epoch.
+        patience: Number of consecutive non-improving epochs required before
+            declaring convergence.
     """
 
     learning_rate: float = 0.05
@@ -51,6 +57,7 @@ class CRVGParams:
     clip_value: float = 2.0
     maxfev: int = 1000
     tol_f: float = 1e-12
+    patience: int = 5
 
 
 @dataclass
@@ -139,6 +146,7 @@ def crvg_tr(
     epoch = 0
     converged = False
     last_epoch_best = best_f
+    stall_count = 0
 
     while nfev < params.maxfev:
         epoch += 1
@@ -199,8 +207,12 @@ def crvg_tr(
                 best_x = theta_t.copy()
 
         if abs(last_epoch_best - best_f) < params.tol_f:
-            converged = True
-            break
+            stall_count += 1
+            if stall_count >= params.patience:
+                converged = True
+                break
+        else:
+            stall_count = 0
         last_epoch_best = best_f
 
     return CRVGResult(
