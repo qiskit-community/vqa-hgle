@@ -49,6 +49,16 @@ HGLE's energy estimation only depends on measurement outcomes via the
 problem's feature map, not on ansatz structure, so any of the above works
 with HGLE on or off.
 
+--warmstart biases the ansatz's initial state toward a classical approximate
+solution, computed via a cheap greedy heuristic (local-search cut for
+maxcut, min-degree independent set for mis). For --ansatz qaoa, this pairs
+the biased state with a matching mixer Hamiltonian (full Egger et al. 2021
+warm-start QAOA, satisfying the annealing-condition ground-state property).
+For the other ansätze (no mixer concept), it just prepends a biased RY
+layer ahead of the chosen ansatz -- a simpler "biased starting point" with
+no annealing-condition guarantee. Tune the bias strength with
+--warmstart-epsilon.
+
 A live single-line progress bar tracks sampler evaluations during
 optimization (based on an estimated budget, since exact evaluation counts
 vary by optimizer); disable it with --no-progress.
@@ -65,6 +75,8 @@ Usage:
         --optimizer multi_fidelity --mf-inner-optimizer dfo
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \\
         --optimizer multi_fidelity --mf-inner-optimizer spsa
+    uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \\
+        --warmstart --warmstart-epsilon 0.25
 """
 
 from __future__ import annotations
@@ -78,10 +90,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
 from _utils import (
+    bias_initial_state,
+    classical_relaxation_maxcut,
+    classical_relaxation_mis,
     create_efficient_su2,
     create_qaoa_ansatz,
     create_real_amplitudes,
     create_two_local,
+    create_warmstart_qaoa_ansatz,
 )
 
 from qiskit_addon_hgle import HGLE, HGLEConfig
@@ -168,6 +184,9 @@ def build_ansatz(
     rotation_blocks: list[str],
     entanglement_blocks: list[str],
     entanglement: str,
+    warmstart: bool = False,
+    warmstart_classical_solution=None,
+    warmstart_epsilon: float = 0.25,
 ):
     """Construct the requested ansatz circuit.
 
@@ -179,18 +198,37 @@ def build_ansatz(
         rotation_blocks: Rotation gate names for "two_local" (e.g. ["ry"]).
         entanglement_blocks: Entanglement gate names for "two_local" (e.g. ["cx"]).
         entanglement: Entanglement pattern for "two_local" (e.g. "linear").
+        warmstart: If True, bias the ansatz's initial state toward
+            warmstart_classical_solution. For "qaoa", this pairs the biased
+            state with a matching mixer Hamiltonian (Egger et al. warm-start
+            QAOA, satisfying the annealing-condition ground-state property).
+            For "efficient_su2"/"real_amplitudes"/"two_local", there is no
+            mixer concept, so this instead just prepends a biased RY layer
+            ahead of the chosen ansatz (a simpler "biased starting point"
+            warm-start with no annealing-condition guarantee).
+        warmstart_classical_solution: Per-qubit {0, 1} classical approximate
+            solution, required when warmstart is True.
+        warmstart_epsilon: Bias strength passed to create_warmstart_qaoa_ansatz
+            or bias_initial_state.
 
     Returns:
         A parameterized QuantumCircuit.
     """
     if ansatz_type == "qaoa":
+        if warmstart:
+            return create_warmstart_qaoa_ansatz(
+                cost_op, warmstart_classical_solution, reps=reps, epsilon=warmstart_epsilon
+            )
         return create_qaoa_ansatz(cost_op, reps=reps)
     if ansatz_type == "efficient_su2":
-        return create_efficient_su2(n_qubits, reps=reps)
+        ansatz = create_efficient_su2(n_qubits, reps=reps)
+        return bias_initial_state(ansatz, warmstart_classical_solution, warmstart_epsilon) if warmstart else ansatz
     if ansatz_type == "real_amplitudes":
-        return create_real_amplitudes(n_qubits, reps=reps)
+        ansatz = create_real_amplitudes(n_qubits, reps=reps)
+        return bias_initial_state(ansatz, warmstart_classical_solution, warmstart_epsilon) if warmstart else ansatz
     if ansatz_type == "two_local":
-        return create_two_local(n_qubits, rotation_blocks, entanglement_blocks, entanglement, reps=reps)
+        ansatz = create_two_local(n_qubits, rotation_blocks, entanglement_blocks, entanglement, reps=reps)
+        return bias_initial_state(ansatz, warmstart_classical_solution, warmstart_epsilon) if warmstart else ansatz
     raise ValueError(
         f"Unknown ansatz: {ansatz_type!r}. Choose 'qaoa', 'efficient_su2', "
         "'real_amplitudes', or 'two_local'."
@@ -579,6 +617,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "'full', 'circular' (default: linear).",
     )
     parser.add_argument(
+        "--warmstart",
+        action="store_true",
+        help="Bias the ansatz's initial state toward a classical approximate "
+        "solution (greedy local-search cut for maxcut, greedy min-degree "
+        "independent set for mis). With --ansatz qaoa, this is full "
+        "warm-start QAOA (Egger et al. 2021): the biased state is paired "
+        "with a matching mixer Hamiltonian, replacing the uniform "
+        "superposition and X-mixer. With efficient_su2/real_amplitudes/"
+        "two_local (no mixer concept), it instead just prepends a biased "
+        "RY layer ahead of the chosen ansatz.",
+    )
+    parser.add_argument(
+        "--warmstart-epsilon",
+        type=float,
+        default=0.25,
+        help="Warm-start bias strength in [0, 0.5]. 0 biases the initial "
+        "state fully toward the classical solution; 0.5 recovers the "
+        "unbiased ansatz (default: 0.25). Ignored unless "
+        "--warmstart.",
+    )
+    parser.add_argument(
         "--reps", type=int, default=2, help="Circuit depth/repetitions p (default: 2)."
     )
     parser.add_argument(
@@ -649,6 +708,20 @@ def main(argv: list[str] | None = None) -> None:
     system = build_system(args.problem, n_vertices, edges, args.mis_penalty)
     cost_op = system.get_hamiltonian()
 
+    warmstart_solution = None
+    if args.warmstart:
+        if args.problem == "maxcut":
+            warmstart_solution = classical_relaxation_maxcut(n_vertices, edges, seed=args.seed or 0)
+            classical_bitstring = "".join(str(int(b)) for b in warmstart_solution)[::-1]
+            classical_value = system.cut_value(classical_bitstring)
+            print(f"Warm-start classical relaxation (greedy local search): cut value = {classical_value}")
+        else:
+            unweighted_edges = [(u, v) for u, v, _ in edges]
+            warmstart_solution = classical_relaxation_mis(n_vertices, unweighted_edges)
+            classical_bitstring = "".join(str(int(b)) for b in warmstart_solution)[::-1]
+            classical_size = system.set_size(classical_bitstring)
+            print(f"Warm-start classical relaxation (greedy min-degree): independent set size = {classical_size}")
+
     ansatz = build_ansatz(
         args.ansatz,
         cost_op,
@@ -657,6 +730,9 @@ def main(argv: list[str] | None = None) -> None:
         args.rotation_blocks,
         args.entanglement_blocks,
         args.entanglement,
+        warmstart=args.warmstart,
+        warmstart_classical_solution=warmstart_solution,
+        warmstart_epsilon=args.warmstart_epsilon,
     )
     if args.simulator in ("aer_statevector", "matrix_product_state"):
         ansatz = ansatz.decompose(reps=3)  # Aer requires a decomposed circuit.

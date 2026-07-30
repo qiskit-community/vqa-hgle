@@ -432,6 +432,14 @@ uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficie
 # TwoLocal with custom rotation/entanglement blocks
 uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_local \
     --rotation-blocks ry rz --entanglement-blocks cz --entanglement full
+
+# Warm-start QAOA: bias the initial state/mixer toward a classical greedy solution
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --warmstart --warmstart-epsilon 0.25
+
+# Warm-start also works with the VQE-style ansätze (biased initial state only, no mixer)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --ansatz efficient_su2 --warmstart
 ```
 
 **Options:**
@@ -443,6 +451,8 @@ uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_loc
 | `--rotation-blocks` | Rotation gate name(s) for `--ansatz two_local` (default: `ry`) |
 | `--entanglement-blocks` | Entanglement gate name(s) for `--ansatz two_local` (default: `cx`) |
 | `--entanglement` | Entanglement pattern for `--ansatz two_local`, e.g. `linear`, `full`, `circular` (default: `linear`) |
+| `--warmstart` | Bias the ansatz's initial state toward a classical approximate solution (greedy local-search cut for maxcut, greedy min-degree independent set for mis). With `--ansatz qaoa` this is full warm-start QAOA (Egger et al. 2021): the biased state is paired with a matching mixer Hamiltonian. With the other ansätze (no mixer concept) it just prepends a biased RY layer, with no annealing-condition guarantee |
+| `--warmstart-epsilon` | Warm-start bias strength in `[0, 0.5]`; `0` biases fully toward the classical solution, `0.5` recovers the unbiased ansatz (default: `0.25`). Ignored unless `--warmstart` |
 | `--simulator` | `statevector` (exact), `aer_statevector` (AerSimulator, statevector method), or `matrix_product_state` (AerSimulator MPS method, for large qubit counts) |
 | `--bond-dimension` | MPS max bond dimension; only valid with `--simulator matrix_product_state` (default: 64) |
 | `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be `spsa`, `crvg`, or a scipy method name (e.g. `COBYLA`); `adaptive`/`trust-region`/`multi_fidelity` are HGLE-specific |
