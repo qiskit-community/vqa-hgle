@@ -417,6 +417,15 @@ uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
 # Baseline without HGLE compression (scipy optimizers only)
 uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --no-hgle --optimizer COBYLA
 
+# Adaptive multi-fidelity compression (SVD/Parity-Basis/Direct blend), driven by DFOTrustRegion
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --optimizer multi_fidelity --mf-inner-optimizer dfo
+
+# SPSA (qiskit_algorithms) optimizer, standalone or as the multi_fidelity inner optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --optimizer spsa
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --optimizer multi_fidelity --mf-inner-optimizer spsa
+
 # Hardware-efficient ansatz instead of QAOA (works with HGLE on or off)
 uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficient_su2
 
@@ -436,16 +445,28 @@ uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_loc
 | `--entanglement` | Entanglement pattern for `--ansatz two_local`, e.g. `linear`, `full`, `circular` (default: `linear`) |
 | `--simulator` | `statevector` (exact), `aer_statevector` (AerSimulator, statevector method), or `matrix_product_state` (AerSimulator MPS method, for large qubit counts) |
 | `--bond-dimension` | MPS max bond dimension; only valid with `--simulator matrix_product_state` (default: 64) |
-| `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be a scipy method name (e.g. `COBYLA`), since `adaptive`/`trust-region`/`crvg` are HGLE-specific |
-| `--optimizer` | `adaptive`, `trust-region`, `crvg`, or a scipy method name (e.g. `COBYLA`) |
+| `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be `spsa`, `crvg`, or a scipy method name (e.g. `COBYLA`); `adaptive`/`trust-region`/`multi_fidelity` are HGLE-specific |
+| `--optimizer` | `adaptive`, `trust-region`, `crvg`, `spsa` (`qiskit_algorithms.optimizers.SPSA`), `multi_fidelity` (`AdaptiveMultiFidelityCompression`, driven by `--mf-inner-optimizer`), or a scipy method name (e.g. `COBYLA`) |
+| `--mf-inner-optimizer` | Optimizer driving `--optimizer multi_fidelity`: `dfo` (`DFOTrustRegion`, default), `spsa` (`qiskit_algorithms.optimizers.SPSA`), or a scipy method name (e.g. `COBYLA`). Ignored unless `--optimizer multi_fidelity` |
+| `--mf-initial-weights` | Initial `(SVD, Parity-Basis, Direct)` weights for `multi_fidelity` (default: `0.5 0.3 0.2`). Ignored unless `--optimizer multi_fidelity` |
+| `--mf-svd-rank-fraction` | Fraction of Hamiltonian terms kept as the SVD rank within `multi_fidelity`'s affine combination (default: `0.8`). Ignored unless `--optimizer multi_fidelity` |
 | `--reps` | Circuit depth/repetitions `p` |
 | `--shots` | Shots per evaluation |
 | `--maxiter` | Maximum optimizer iterations |
 | `--seed` | Random seed for the initial point and sampler |
+| `--no-progress` | Disable the live progress bar during optimization |
 
 Prints the final energy, (for MaxCut) estimated cut value, κ_r if HGLE is
 enabled, and — for graphs with ≤20 vertices — the brute-force optimum
 (max cut or max independent-set size) and approximation ratio.
+
+After optimization, the script draws a fresh sample of shots from the
+optimized circuit and reports summary statistics over that solution set:
+best cut value (MaxCut) or best independent-set size (MIS), plus the mean
+and variance of that quantity across the sampled solutions. For MIS, only
+bitstrings satisfying the independent-set constraint are used — samples
+that violate it are excluded from the best/mean/variance calculation, and
+the valid/total sample counts are reported alongside.
 
 ## Choosing a Sampler
 

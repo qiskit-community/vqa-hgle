@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 from qiskit.circuit import QuantumCircuit
 from qiskit.primitives import BaseSamplerV2
 from qiskit.quantum_info import SparsePauliOp
+from qiskit_algorithms.optimizers import SPSA
 
 from .adaptive import AdaptiveConfig, AdaptiveHGLE
 from .crvg_trust_region import CRVGConfig, CRVGTrustRegion
@@ -71,6 +72,10 @@ class HGLE:
             - "adaptive": AdaptiveHGLE with auto-configuration
             - "crvg": SPIDER/STORM-style recursive variance-reduced gradient
               trust region (see CRVGTrustRegion)
+            - "spsa": qiskit_algorithms.optimizers.SPSA (simultaneous
+              perturbation stochastic approximation), tuned via
+              optimizer_options (e.g. {"learning_rate": ..., "perturbation":
+              ..., "resamplings": ...})
             - A scipy.optimize.minimize method name (e.g., "COBYLA", "L-BFGS-B",
               "Nelder-Mead", "Powell", "BFGS", "CG", "SLSQP")
             - A callable matching the scipy Minimizer protocol
@@ -143,6 +148,8 @@ class HGLE:
                 self._optimizer = optimizer
             elif optimizer.lower() == "crvg":
                 self._optimizer = "crvg"
+            elif optimizer.lower() == "spsa":
+                self._optimizer = "spsa"
             else:
                 # Try case-insensitive match for scipy methods
                 optimizer_upper = optimizer.upper()
@@ -156,7 +163,7 @@ class HGLE:
                 else:
                     raise ValueError(
                         f"Unknown optimizer: {optimizer}. Supported optimizers are: "
-                        f"'adaptive', 'trust-region', 'crvg', or scipy methods: "
+                        f"'adaptive', 'trust-region', 'crvg', 'spsa', or scipy methods: "
                         f"{sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
                     )
         else:
@@ -209,6 +216,7 @@ class HGLE:
             use_trust_region = self._optimizer == "trust-region"
 
         use_crvg = self._optimizer == "crvg"
+        use_spsa = self._optimizer == "spsa"
 
         if use_trust_region:
             tr_optimizer = HGLETrustRegion(objective, n_params, self._trust_region_config)
@@ -220,6 +228,13 @@ class HGLE:
             opt_result = crvg_optimizer.minimize(x0, track_history=True)
             optimal_point = opt_result.optimal_params
             optimal_value = opt_result.optimal_value
+        elif use_spsa:
+            spsa_options = dict(self._optimizer_options or {})
+            maxiter = spsa_options.pop("maxiter", 200)
+            spsa = SPSA(maxiter=maxiter, **spsa_options)
+            spsa_result = spsa.minimize(objective, x0)
+            optimal_point = spsa_result.x
+            optimal_value = spsa_result.fun
         elif callable(self._optimizer):
             result = self._optimizer(objective, x0)
             optimal_point = result.x

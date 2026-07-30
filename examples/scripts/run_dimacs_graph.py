@@ -26,6 +26,15 @@ Simulator choices (--simulator):
 HGLE can be disabled entirely with --no-hgle to run a plain sample-mean
 QAOA baseline (no compression) for comparison.
 
+--optimizer multi_fidelity runs AdaptiveMultiFidelityCompression, which
+affinely combines SVD/Parity-Basis/Direct energy estimators with weights
+that adapt over the optimization (exploration -> exploitation). This is a
+compression *strategy*, not one of HGLE's built-in optimizers, so it is
+driven by a separate inner optimizer chosen via --mf-inner-optimizer
+("dfo" for DFOTrustRegion, "spsa" for qiskit_algorithms.optimizers.SPSA, or
+a scipy method name such as "COBYLA"). Tune it further with
+--mf-initial-weights and --mf-svd-rank-fraction.
+
 Ansatz choices (--ansatz):
     qaoa             QAOAAnsatz built from the problem's cost Hamiltonian
                       (default).
@@ -40,13 +49,22 @@ HGLE's energy estimation only depends on measurement outcomes via the
 problem's feature map, not on ansatz structure, so any of the above works
 with HGLE on or off.
 
+A live single-line progress bar tracks sampler evaluations during
+optimization (based on an estimated budget, since exact evaluation counts
+vary by optimizer); disable it with --no-progress.
+
 Usage:
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem maxcut
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem mis \\
         --simulator matrix_product_state --bond-dimension 64
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --optimizer crvg
+    uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --optimizer spsa
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --no-hgle --optimizer COBYLA
     uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficient_su2
+    uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \\
+        --optimizer multi_fidelity --mf-inner-optimizer dfo
+    uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \\
+        --optimizer multi_fidelity --mf-inner-optimizer spsa
 """
 
 from __future__ import annotations
@@ -229,6 +247,48 @@ def build_sampler(simulator: str, shots: int, seed: int | None, bond_dimension: 
     )
 
 
+class ProgressBar:
+    """Minimal single-line progress bar driven by sampler evaluations.
+
+    Wraps a sampler's ``.run`` method to tick once per call, since every
+    optimizer path (scipy, adaptive, trust-region, crvg) ultimately drives
+    the optimization loop through sampler evaluations. The total is a
+    rough budget (``maxiter`` scaled by evaluations-per-iteration for the
+    chosen optimizer), so the bar may finish early or hit "100%+" rather
+    than lining up exactly with the true evaluation count.
+    """
+
+    def __init__(self, total: int, width: int = 30):
+        self.total = max(total, 1)
+        self.width = width
+        self.count = 0
+        self._last_len = 0
+
+    def wrap_sampler(self, sampler):
+        original_run = sampler.run
+
+        def run_and_tick(*args, **kwargs):
+            result = original_run(*args, **kwargs)
+            self.tick()
+            return result
+
+        sampler.run = run_and_tick
+        return sampler
+
+    def tick(self) -> None:
+        self.count += 1
+        fraction = min(self.count / self.total, 1.0)
+        filled = int(self.width * fraction)
+        bar = "#" * filled + "-" * (self.width - filled)
+        line = f"[{bar}] {self.count}/{self.total} evals"
+        pad = max(self._last_len - len(line), 0)
+        print(f"\r{line}{' ' * pad}", end="", flush=True)
+        self._last_len = len(line)
+
+    def close(self) -> None:
+        print()
+
+
 class SampleMeanObjective:
     """Plain sample-mean QAOA energy estimator (no HGLE compression).
 
@@ -273,6 +333,127 @@ class SampleMeanObjective:
 
         self.energy_history.append(energy)
         return energy
+
+
+class MultiFidelityObjective:
+    """Wraps an HGLESampler + AdaptiveMultiFidelityCompression strategy.
+
+    AdaptiveMultiFidelityCompression needs iteration/budget context to
+    transition its SVD/Parity-Basis/Direct weights from exploration to
+    exploitation, but that context isn't supplied by HGLESampler.evaluate()
+    itself. This wrapper calls strategy.set_context(...) before every
+    evaluation so an external optimizer (DFO or scipy) can drive it exactly
+    like any other objective.
+    """
+
+    def __init__(self, hgle_sampler, strategy, total_budget: int):
+        self.hgle_sampler = hgle_sampler
+        self.strategy = strategy
+        self.total_budget = total_budget
+        self.iteration = 0
+
+    def __call__(self, params: np.ndarray) -> float:
+        self.strategy.set_context(iteration=self.iteration, total_budget=self.total_budget)
+        result = self.hgle_sampler.evaluate(params)
+        self.iteration += 1
+        return result.energy
+
+    @property
+    def eval_count(self) -> int:
+        return self.hgle_sampler.eval_count
+
+    @property
+    def kappa_history(self) -> list[float]:
+        return self.hgle_sampler.kappa_history
+
+
+def _extract_counts(pub_result):
+    """Extract measurement counts from a single sampler PUB result."""
+    data = pub_result.data
+    for attr in ["meas", "c", "cr"]:
+        if hasattr(data, attr):
+            return getattr(data, attr).get_counts()
+    for attr in dir(data):
+        if not attr.startswith("_"):
+            obj = getattr(data, attr)
+            if hasattr(obj, "get_counts"):
+                return obj.get_counts()
+    raise ValueError("Could not extract counts from sampler result")
+
+
+def sample_solution_set(
+    sampler,
+    circuit,
+    system: SystemDefinition,
+    problem: str,
+    shots: int,
+) -> dict:
+    """Sample the optimized circuit and summarize the resulting solution set.
+
+    Args:
+        sampler: Sampler primitive to draw final measurement samples from.
+        circuit: Ansatz circuit with optimal parameters already bound (no
+            free parameters left) and measurements included.
+        system: The problem's SystemDefinition.
+        problem: "maxcut" or "mis".
+        shots: Number of samples to draw.
+
+    Returns:
+        Dict with "best_value", "best_bitstring", "mean", "variance", and
+        "n_valid" (number of samples contributing to the statistics; for
+        "mis" this excludes samples that violate the independent-set
+        constraint, for "maxcut" it equals the total shot count).
+    """
+    measured = circuit.copy()
+    if not measured.cregs:
+        measured.measure_all()
+
+    job = sampler.run([(measured,)], shots=shots)
+    counts = _extract_counts(job.result()[0])
+
+    values: list[float] = []
+    weights: list[int] = []
+    best_value = None
+    best_bitstring = None
+
+    for bitstring, count in counts.items():
+        if problem == "maxcut":
+            value = system.cut_value(bitstring)
+        else:
+            if not system.is_independent_set(bitstring):
+                continue
+            value = system.set_size(bitstring)
+
+        values.append(value)
+        weights.append(count)
+        if best_value is None or value > best_value:
+            best_value = value
+            best_bitstring = bitstring
+
+    n_valid = sum(weights)
+    if n_valid == 0:
+        return {
+            "best_value": None,
+            "best_bitstring": None,
+            "mean": None,
+            "variance": None,
+            "n_valid": 0,
+            "n_total": sum(counts.values()),
+        }
+
+    values_arr = np.asarray(values, dtype=np.float64)
+    weights_arr = np.asarray(weights, dtype=np.float64)
+    mean = float(np.average(values_arr, weights=weights_arr))
+    variance = float(np.average((values_arr - mean) ** 2, weights=weights_arr))
+
+    return {
+        "best_value": best_value,
+        "best_bitstring": best_bitstring,
+        "mean": mean,
+        "variance": variance,
+        "n_valid": n_valid,
+        "n_total": sum(counts.values()),
+    }
 
 
 def brute_force_optimum(system: SystemDefinition, problem: str, n_vertices: int):
@@ -335,14 +516,42 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--no-hgle",
         action="store_true",
         help="Disable HGLE compression and run a plain sample-mean QAOA baseline. "
-        "Only scipy optimizer methods (e.g. COBYLA) are valid in this mode.",
+        "Only 'spsa', 'crvg', or a scipy optimizer method (e.g. COBYLA) are "
+        "valid in this mode.",
     )
     parser.add_argument(
         "--optimizer",
         default="adaptive",
-        help="Optimizer: 'adaptive', 'trust-region', 'crvg', or a scipy method "
-        "name such as 'COBYLA' (default: adaptive). With --no-hgle, must be a "
-        "scipy method name.",
+        help="Optimizer: 'adaptive', 'trust-region', 'crvg', 'spsa' "
+        "(qiskit_algorithms.optimizers.SPSA), 'multi_fidelity' "
+        "(AdaptiveMultiFidelityCompression, driven by --mf-inner-optimizer), "
+        "or a scipy method name such as 'COBYLA' (default: adaptive). With "
+        "--no-hgle, must be 'spsa', 'crvg', or a scipy method name.",
+    )
+    parser.add_argument(
+        "--mf-inner-optimizer",
+        default="dfo",
+        help="Optimizer driving --optimizer multi_fidelity: 'dfo' "
+        "(DFOTrustRegion, default), 'spsa' (qiskit_algorithms.optimizers.SPSA), "
+        "or a scipy method name (e.g. 'COBYLA'). "
+        "Ignored unless --optimizer multi_fidelity.",
+    )
+    parser.add_argument(
+        "--mf-initial-weights",
+        type=float,
+        nargs=3,
+        default=[0.5, 0.3, 0.2],
+        metavar=("ALPHA_SVD", "ALPHA_PB", "ALPHA_DIRECT"),
+        help="Initial (SVD, Parity-Basis, Direct) weights for multi_fidelity "
+        "(default: 0.5 0.3 0.2). Ignored unless --optimizer multi_fidelity.",
+    )
+    parser.add_argument(
+        "--mf-svd-rank-fraction",
+        type=float,
+        default=0.8,
+        help="Fraction of Hamiltonian terms kept as the SVD rank within "
+        "multi_fidelity's affine combination (default: 0.8). Ignored unless "
+        "--optimizer multi_fidelity.",
     )
     parser.add_argument(
         "--ansatz",
@@ -385,16 +594,53 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Maximum optimizer iterations (default: 200).",
     )
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducibility.")
+    parser.add_argument(
+        "--no-progress",
+        action="store_true",
+        help="Disable the live progress bar during optimization.",
+    )
     return parser.parse_args(argv)
+
+
+# Rough per-iteration sampler-evaluation multipliers, used only to size the
+# progress bar's total budget (evaluation counts vary by optimizer and are
+# not known in advance). Gradient-based/CRVG methods take several
+# evaluations per reported "iteration"; the bar is an estimate, not exact.
+_EVALS_PER_ITER = {
+    "L-BFGS-B": 3,
+    "BFGS": 3,
+    "CG": 3,
+    "SLSQP": 3,
+    "TNC": 3,
+    "crvg": 4,
+    "trust-region": 4,
+    "adaptive": 2,
+    "spsa": 2,
+    "multi_fidelity": 3,
+}
+
+# SPSA.minimize() auto-calibrates its learning rate/perturbation (since we
+# don't pass explicit values), which costs a fixed 50 extra evaluations
+# up front (25 steps x 2 evals each in SPSA.calibrate), on top of the ~2
+# evals/iteration main loop below.
+_SPSA_CALIBRATION_EVALS = 50
+
+
+def estimate_progress_total(optimizer: str, maxiter: int, inner_optimizer: str | None = None) -> int:
+    """Estimate a progress-bar budget (total sampler evaluations) for an optimizer."""
+    total = maxiter * _EVALS_PER_ITER.get(optimizer, 1)
+    if optimizer == "spsa" or inner_optimizer == "spsa":
+        total += _SPSA_CALIBRATION_EVALS
+    return total
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
 
-    if args.no_hgle and args.optimizer in ("adaptive", "trust-region", "crvg"):
+    if args.no_hgle and args.optimizer in ("adaptive", "trust-region", "multi_fidelity"):
         raise ValueError(
-            f"--optimizer {args.optimizer!r} requires HGLE; pass a scipy method name "
-            "(e.g. COBYLA) together with --no-hgle, or drop --no-hgle."
+            f"--optimizer {args.optimizer!r} requires HGLE; pass 'spsa', 'crvg', or a "
+            "scipy method name (e.g. COBYLA) together with --no-hgle, or drop --no-hgle."
         )
 
     n_vertices, edges = read_dimacs_graph(str(args.graph))
@@ -430,36 +676,133 @@ def main(argv: list[str] | None = None) -> None:
     kappa_history: list[float] = []
     selected_regime = None
 
-    start = time.time()
-    if args.no_hgle:
-        from scipy.optimize import minimize
+    progress = None
+    if not args.no_progress:
+        progress = ProgressBar(
+            estimate_progress_total(args.optimizer, args.maxiter, args.mf_inner_optimizer)
+        )
+        progress.wrap_sampler(sampler)
 
-        objective = SampleMeanObjective(sampler, ansatz, system, args.shots)
-        opt_result = minimize(
-            objective, initial_point, method=args.optimizer, options={"maxiter": args.maxiter}
-        )
-        optimal_value = opt_result.fun
-        eval_count = objective.eval_count
-    else:
-        hgle = HGLE(
-            sampler,
-            ansatz,
-            optimizer=args.optimizer,
-            hgle_config=HGLEConfig(n_samples=args.shots, track_diagnostics=True),
-            optimizer_options={"maxiter": args.maxiter},
-            initial_point=initial_point,
-        )
-        result = hgle.compute_minimum_eigenvalue(cost_op)
-        optimal_value = result.eigenvalue
-        eval_count = result.optimizer_evals
-        kappa_history = result.kappa_history or []
-        selected_regime = result.selected_regime
+    start = time.time()
+    try:
+        if args.no_hgle:
+            objective = SampleMeanObjective(sampler, ansatz, system, args.shots)
+
+            if args.optimizer == "spsa":
+                from qiskit_algorithms.optimizers import SPSA
+
+                spsa = SPSA(maxiter=args.maxiter)
+                opt_result = spsa.minimize(objective, initial_point)
+                optimal_value = opt_result.fun
+                optimal_point_final = opt_result.x
+            elif args.optimizer == "crvg":
+                from qiskit_addon_hgle import CRVGConfig, CRVGTrustRegion
+
+                crvg = CRVGTrustRegion(
+                    objective,
+                    ansatz.num_parameters,
+                    config=CRVGConfig(max_iterations=args.maxiter),
+                )
+                opt_result = crvg.minimize(initial_point, track_history=True)
+                optimal_value = opt_result.optimal_value
+                optimal_point_final = opt_result.optimal_params
+            else:
+                from scipy.optimize import minimize
+
+                opt_result = minimize(
+                    objective,
+                    initial_point,
+                    method=args.optimizer,
+                    options={"maxiter": args.maxiter},
+                )
+                optimal_value = opt_result.fun
+                optimal_point_final = opt_result.x
+
+            eval_count = objective.eval_count
+            optimal_circuit = objective.circuit.assign_parameters(optimal_point_final)
+        elif args.optimizer == "multi_fidelity":
+            from qiskit_addon_hgle import (
+                AdaptiveMultiFidelityCompression,
+                AdaptiveMultiFidelityConfig,
+                DFOConfig,
+                DFOTrustRegion,
+                HGLESampler,
+            )
+
+            svd_rank = max(int(len(cost_op) * args.mf_svd_rank_fraction), 1)
+            initial_weights = tuple(args.mf_initial_weights)
+            strategy = AdaptiveMultiFidelityCompression(
+                initial_weights=initial_weights,
+                svd_rank=svd_rank,
+            )
+            hgle_config = HGLEConfig(
+                n_samples=args.shots,
+                multi_fidelity=AdaptiveMultiFidelityConfig(
+                    initial_weights=initial_weights,
+                    total_budget=args.maxiter,
+                    svd_rank=svd_rank,
+                ),
+            )
+            hgle_sampler = HGLESampler(sampler, ansatz, cost_op, config=hgle_config, strategy=strategy)
+            objective = MultiFidelityObjective(hgle_sampler, strategy, total_budget=args.maxiter)
+
+            if args.mf_inner_optimizer == "dfo":
+                dfo = DFOTrustRegion(
+                    objective,
+                    ansatz.num_parameters,
+                    config=DFOConfig(max_iterations=args.maxiter),
+                )
+                opt_result = dfo.minimize(initial_point)
+                optimal_value = opt_result.optimal_value
+                optimal_params = opt_result.optimal_params
+            elif args.mf_inner_optimizer == "spsa":
+                from qiskit_algorithms.optimizers import SPSA
+
+                spsa = SPSA(maxiter=args.maxiter)
+                opt_result = spsa.minimize(objective, initial_point)
+                optimal_value = opt_result.fun
+                optimal_params = opt_result.x
+            else:
+                from scipy.optimize import minimize
+
+                opt_result = minimize(
+                    objective,
+                    initial_point,
+                    method=args.mf_inner_optimizer,
+                    options={"maxiter": args.maxiter},
+                )
+                optimal_value = opt_result.fun
+                optimal_params = opt_result.x
+
+            eval_count = objective.eval_count
+            kappa_history = objective.kappa_history or []
+            optimal_circuit = ansatz.assign_parameters(optimal_params)
+        else:
+            hgle = HGLE(
+                sampler,
+                ansatz,
+                optimizer=args.optimizer,
+                hgle_config=HGLEConfig(n_samples=args.shots, track_diagnostics=True),
+                optimizer_options={"maxiter": args.maxiter},
+                initial_point=initial_point,
+            )
+            result = hgle.compute_minimum_eigenvalue(cost_op)
+            optimal_value = result.eigenvalue
+            eval_count = result.optimizer_evals
+            kappa_history = result.kappa_history or []
+            selected_regime = result.selected_regime
+            optimal_circuit = result.optimal_circuit
+    finally:
+        if progress is not None:
+            progress.close()
     elapsed = time.time() - start
 
     best_value = None
     best_bitstring = None
     if n_vertices <= 20:
         best_value, best_bitstring = brute_force_optimum(system, args.problem, n_vertices)
+
+    solution_stats = sample_solution_set(sampler, optimal_circuit, system, args.problem, args.shots)
 
     print("\n" + "=" * 60)
     print("RESULTS")
@@ -473,6 +816,19 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Selected HGLE regime:    {selected_regime}")
     if kappa_history:
         print(f"Mean kappa_r:            {np.mean(kappa_history):.4f}")
+
+    label = "cut value" if args.problem == "maxcut" else "independent-set size"
+    print(f"\nOptimized solution set ({solution_stats['n_total']} samples from final circuit):")
+    if args.problem == "mis":
+        print(f"  Valid independent sets: {solution_stats['n_valid']}/{solution_stats['n_total']}")
+    if solution_stats["n_valid"] == 0:
+        print(f"  No valid samples to compute {label} statistics from.")
+    else:
+        print(f"  Best {label}:          {solution_stats['best_value']:.0f}")
+        print(f"  Best bitstring:          {solution_stats['best_bitstring']}")
+        print(f"  Mean {label}:          {solution_stats['mean']:.4f}")
+        print(f"  Variance:                {solution_stats['variance']:.4f}")
+
     if best_value is not None:
         if args.problem == "maxcut":
             print(f"\nBrute-force optimal cut: {best_value:.4f}")
