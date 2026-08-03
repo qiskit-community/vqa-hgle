@@ -29,6 +29,11 @@ uv run python examples/multi_fidelity_maxcut_comparison.py
 uv run python examples/multi_fidelity_mis_comparison.py
 uv run python examples/multi_fidelity_dfo_example.py
 uv run python examples/multi_fidelity_strategy_compatibility.py
+
+# Run HGLE on a DIMACS-format graph file (MaxCut or MIS)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem maxcut --simulator statevector
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem mis \
+    --simulator matrix_product_state --bond-dimension 64 --optimizer crvg
 ```
 
 ## Available Examples
@@ -386,6 +391,92 @@ example_convergence_tracking()
 # Real-world: task distribution
 example_real_world_scenario()
 ```
+
+### `run_dimacs_graph.py`
+
+Command-line script that reads a graph in DIMACS edge-list format
+(`p edge <n> <m>` / `e <u> <v> [weight]`, 1-indexed) and runs QAOA on it,
+for either MaxCut or MIS, with the simulator and optimizer chosen via
+flags. HGLE compression can be toggled on/off for a direct comparison
+against a plain sample-mean baseline.
+
+```bash
+# MaxCut, exact statevector simulation, HGLE adaptive optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem maxcut --simulator statevector --optimizer adaptive \
+    --reps 2 --shots 1024 --maxiter 200 --seed 0
+
+# MIS (DIMACS edges = conflict graph), Aer statevector backend, CRVG optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem mis --simulator aer_statevector --optimizer crvg
+
+# Large instance via MPS simulation with a specified bond dimension
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --problem maxcut --simulator matrix_product_state --bond-dimension 64
+
+# Baseline without HGLE compression (scipy optimizers only)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --no-hgle --optimizer COBYLA
+
+# Adaptive multi-fidelity compression (SVD/Parity-Basis/Direct blend), driven by DFOTrustRegion
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --optimizer multi_fidelity --mf-inner-optimizer dfo
+
+# SPSA (qiskit_algorithms) optimizer, standalone or as the multi_fidelity inner optimizer
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --optimizer spsa
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --optimizer multi_fidelity --mf-inner-optimizer spsa
+
+# Hardware-efficient ansatz instead of QAOA (works with HGLE on or off)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficient_su2
+
+# TwoLocal with custom rotation/entanglement blocks
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_local \
+    --rotation-blocks ry rz --entanglement-blocks cz --entanglement full
+
+# Warm-start QAOA: bias the initial state/mixer toward a classical greedy solution
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --warmstart --warmstart-epsilon 0.25
+
+# Warm-start also works with the VQE-style ansätze (biased initial state only, no mixer)
+uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
+    --ansatz efficient_su2 --warmstart
+```
+
+**Options:**
+| Flag | Description |
+|------|-------------|
+| `--problem` | `maxcut` or `mis` (DIMACS edges are read as the MIS conflict graph) |
+| `--mis-penalty` | Penalty coefficient for MIS's edge-conflict term (default: 2.0) |
+| `--ansatz` | `qaoa` (built from the cost Hamiltonian, default), `efficient_su2`, `real_amplitudes`, or `two_local` (the latter three are problem-agnostic, built from qubit count alone) |
+| `--rotation-blocks` | Rotation gate name(s) for `--ansatz two_local` (default: `ry`) |
+| `--entanglement-blocks` | Entanglement gate name(s) for `--ansatz two_local` (default: `cx`) |
+| `--entanglement` | Entanglement pattern for `--ansatz two_local`, e.g. `linear`, `full`, `circular` (default: `linear`) |
+| `--warmstart` | Bias the ansatz's initial state toward a classical approximate solution (greedy local-search cut for maxcut, greedy min-degree independent set for mis). With `--ansatz qaoa` this is full warm-start QAOA (Egger et al. 2021): the biased state is paired with a matching mixer Hamiltonian. With the other ansätze (no mixer concept) it just prepends a biased RY layer, with no annealing-condition guarantee |
+| `--warmstart-epsilon` | Warm-start bias strength in `[0, 0.5]`; `0` biases fully toward the classical solution, `0.5` recovers the unbiased ansatz (default: `0.25`). Ignored unless `--warmstart` |
+| `--simulator` | `statevector` (exact), `aer_statevector` (AerSimulator, statevector method), or `matrix_product_state` (AerSimulator MPS method, for large qubit counts) |
+| `--bond-dimension` | MPS max bond dimension; only valid with `--simulator matrix_product_state` (default: 64) |
+| `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be `spsa`, `crvg`, or a scipy method name (e.g. `COBYLA`); `adaptive`/`trust-region`/`multi_fidelity` are HGLE-specific |
+| `--optimizer` | `adaptive`, `trust-region`, `crvg`, `spsa` (`qiskit_algorithms.optimizers.SPSA`), `multi_fidelity` (`AdaptiveMultiFidelityCompression`, driven by `--mf-inner-optimizer`), or a scipy method name (e.g. `COBYLA`) |
+| `--mf-inner-optimizer` | Optimizer driving `--optimizer multi_fidelity`: `dfo` (`DFOTrustRegion`, default), `spsa` (`qiskit_algorithms.optimizers.SPSA`), or a scipy method name (e.g. `COBYLA`). Ignored unless `--optimizer multi_fidelity` |
+| `--mf-initial-weights` | Initial `(SVD, Parity-Basis, Direct)` weights for `multi_fidelity` (default: `0.5 0.3 0.2`). Ignored unless `--optimizer multi_fidelity` |
+| `--mf-svd-rank-fraction` | Fraction of Hamiltonian terms kept as the SVD rank within `multi_fidelity`'s affine combination (default: `0.8`). Ignored unless `--optimizer multi_fidelity` |
+| `--reps` | Circuit depth/repetitions `p` |
+| `--shots` | Shots per evaluation |
+| `--maxiter` | Maximum optimizer iterations |
+| `--seed` | Random seed for the initial point and sampler |
+| `--no-progress` | Disable the live progress bar during optimization |
+
+Prints the final energy, (for MaxCut) estimated cut value, κ_r if HGLE is
+enabled, and — for graphs with ≤20 vertices — the brute-force optimum
+(max cut or max independent-set size) and approximation ratio.
+
+After optimization, the script draws a fresh sample of shots from the
+optimized circuit and reports summary statistics over that solution set:
+best cut value (MaxCut) or best independent-set size (MIS), plus the mean
+and variance of that quantity across the sampled solutions. For MIS, only
+bitstrings satisfying the independent-set constraint are used — samples
+that violate it are excluded from the best/mean/variance calculation, and
+the valid/total sample counts are reported alongside.
 
 ## Choosing a Sampler
 
