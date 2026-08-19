@@ -182,6 +182,43 @@ class TestHGLESampler:
         for hes in hgle.hes_history:
             assert 0 <= hes <= 1
 
+    def test_raw_energy_history(self, simple_setup):
+        """Test that raw (uncompressed) sample-mean energy is tracked."""
+        sampler, ansatz, cost_op = simple_setup
+        hgle = HGLESampler(sampler, ansatz, cost_op)
+
+        hgle(np.array([0.3, 0.3]))
+        hgle(np.array([0.7, 0.7]))
+
+        assert len(hgle.raw_energy_history) == 2
+        for e in hgle.raw_energy_history:
+            assert isinstance(e, float)
+
+        for evaluation in hgle.history:
+            assert evaluation.raw_mean_energy is not None
+            assert isinstance(evaluation.raw_mean_energy, float)
+
+    def test_raw_energy_history_reset(self, simple_setup):
+        """Test that raw energy history clears on reset."""
+        sampler, ansatz, cost_op = simple_setup
+        hgle = HGLESampler(sampler, ansatz, cost_op)
+
+        hgle(np.array([0.5, 0.5]))
+        assert len(hgle.raw_energy_history) == 1
+
+        hgle.reset()
+        assert len(hgle.raw_energy_history) == 0
+
+    def test_surrogate_calibration_history_empty_without_surrogate(self, simple_setup):
+        """Test calibration history is empty when surrogate is disabled."""
+        sampler, ansatz, cost_op = simple_setup
+        hgle = HGLESampler(sampler, ansatz, cost_op)
+
+        hgle(np.array([0.5, 0.5]))
+        hgle(np.array([0.7, 0.7]))
+
+        assert hgle.surrogate_calibration_history == []
+
 
 class TestHGLESamplerWithOptimizer:
     """Tests for using HGLESampler with scipy optimizer."""

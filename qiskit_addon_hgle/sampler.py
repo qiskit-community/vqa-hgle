@@ -111,6 +111,16 @@ class HGLEEvaluation:
         counts: Raw measurement counts.
         is_surrogate_prediction: Whether this evaluation used a surrogate
             prediction instead of actual quantum measurement.
+        raw_mean_energy: Uncompressed sample-mean energy from the same
+            measurement counts, or None when this evaluation is a surrogate
+            prediction (no real samples were drawn).
+        surrogate_predicted_energy: The surrogate's predicted mean energy for
+            these params, captured at decision time, when this real
+            evaluation happens to be for the exact point the surrogate most
+            recently predicted. None otherwise (surrogate disabled, not yet
+            ready, or params don't match a pending prediction).
+        surrogate_predicted_std: The surrogate's predicted std alongside
+            surrogate_predicted_energy. None under the same conditions.
     """
 
     energy: float
@@ -118,6 +128,9 @@ class HGLEEvaluation:
     diagnostics: HESDiagnostics | None
     counts: dict[str, int]
     is_surrogate_prediction: bool = False
+    raw_mean_energy: float | None = None
+    surrogate_predicted_energy: float | None = None
+    surrogate_predicted_std: float | None = None
 
 
 class HGLESampler:
@@ -300,11 +313,14 @@ class HGLESampler:
                 rank=compression.rank,
             )
 
+        raw_mean_energy = float(np.average(energies, weights=counts_array))
+
         evaluation = HGLEEvaluation(
             energy=compression.energy,
             compression=compression,
             diagnostics=diagnostics,
             counts=counts,
+            raw_mean_energy=raw_mean_energy,
         )
 
         self._history.append(evaluation)
@@ -431,11 +447,15 @@ class HGLESampler:
                 rank=compression.rank,
             )
 
+        # Raw sample mean from the same (pre-merge) samples used for diagnostics.
+        raw_mean_energy = float(np.average(energies, weights=counts_array))
+
         evaluation = HGLEEvaluation(
             energy=compression.energy,
             compression=compression,
             diagnostics=diagnostics,
             counts=counts,
+            raw_mean_energy=raw_mean_energy,
         )
 
         self._history.append(evaluation)
@@ -444,7 +464,9 @@ class HGLESampler:
         # Update pipeline history with actual evaluation
         # This calls on_evaluation_complete hooks which handle caching (warmstart)
         # and history updates (adaptive shots, surrogate)
-        self._pipeline.update_history(evaluation, params=transformed_params)
+        calibration = self._pipeline.update_history(evaluation, params=transformed_params)
+        if calibration is not None:
+            evaluation.surrogate_predicted_energy, evaluation.surrogate_predicted_std = calibration
 
         return evaluation
 
@@ -472,6 +494,27 @@ class HGLESampler:
     def energy_history(self) -> list[float]:
         """Energy estimate from each evaluation."""
         return [e.energy for e in self._history]
+
+    @property
+    def raw_energy_history(self) -> list[float]:
+        """Uncompressed sample-mean energy from each real evaluation.
+
+        Surrogate-predicted evaluations (no real samples drawn) are excluded.
+        """
+        return [
+            e.raw_mean_energy for e in self._history if e.raw_mean_energy is not None
+        ]
+
+    @property
+    def surrogate_calibration_history(self) -> list[tuple[float, float]]:
+        """(actual_energy, predicted_energy) pairs for points where the
+        surrogate's cached prediction matched a subsequent real evaluation.
+        """
+        return [
+            (e.energy, e.surrogate_predicted_energy)
+            for e in self._history
+            if e.surrogate_predicted_energy is not None
+        ]
 
     def reset(self) -> None:
         """Reset evaluation counter and history."""

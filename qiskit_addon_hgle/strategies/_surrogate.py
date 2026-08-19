@@ -80,6 +80,8 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         self._best_energy: float = float("inf")
         self._best_idx: int = -1  # Track index of best observation
         self._is_fitted: bool = False
+        self._last_prediction: SurrogatePrediction | None = None
+        self._last_prediction_params: NDArray[np.float64] | None = None
 
         if not _HAS_SKLEARN:
             warnings.warn(
@@ -181,6 +183,34 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
             energy: Compressed energy estimate.
         """
         self.add_observation(ctx.transformed_params, energy)
+
+    def pop_matching_prediction(
+        self,
+        params: NDArray[np.float64],
+    ) -> SurrogatePrediction | None:
+        """Retrieve and clear the last prediction if it was made for these params.
+
+        The prediction cached by `should_evaluate` is only meaningful for the
+        exact point it was computed for; once consumed (matched or not) it is
+        discarded so a stale prediction can never be paired with an unrelated
+        real evaluation.
+
+        Args:
+            params: Parameters of the real evaluation about to be recorded.
+
+        Returns:
+            The cached SurrogatePrediction if it matches params, else None.
+        """
+        prediction = self._last_prediction
+        prediction_params = self._last_prediction_params
+        self._last_prediction = None
+        self._last_prediction_params = None
+
+        if prediction is None or prediction_params is None:
+            return None
+        if not np.allclose(prediction_params, params):
+            return None
+        return prediction
 
     @property
     def is_available(self) -> bool:
@@ -325,6 +355,9 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         if prediction is None:
             return True
 
+        self._last_prediction = prediction
+        self._last_prediction_params = params.copy()
+
         # Evaluate if predicted improvement over best is significant
         predicted_improvement = self._best_energy - prediction.mean
         if predicted_improvement > self.config.improvement_threshold:
@@ -373,6 +406,8 @@ class _SurrogateHandler(StrategyHandler[SurrogateConfig]):
         self._best_energy = float("inf")
         self._best_idx = -1
         self._is_fitted = False
+        self._last_prediction = None
+        self._last_prediction_params = None
 
     @property
     def best_energy(self) -> float:
