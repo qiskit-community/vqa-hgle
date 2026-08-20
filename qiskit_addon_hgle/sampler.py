@@ -185,6 +185,22 @@ class HGLESampler:
         self._config = config or HGLEConfig()
         self._strategy = strategy or LeverageCompression()
 
+        # Identity/constant term of the Hamiltonian. extract_ising_structure and
+        # extract_higher_order_structure both drop Z-weight-0 Pauli terms (they only
+        # encode interaction structure), so this offset must be added back onto every
+        # reported energy for it to match the true Hamiltonian expectation value.
+        self._identity_offset = float(
+            np.sum(
+                [
+                    np.real(coeff)
+                    for pauli, coeff in zip(cost_operator.paulis, cost_operator.coeffs)
+                    if str(pauli).count("Z") == 0
+                    and "X" not in str(pauli)
+                    and "Y" not in str(pauli)
+                ]
+            )
+        )
+
         # Auto-detect Hamiltonian locality and use appropriate extraction
         self._locality = get_hamiltonian_locality(cost_operator)
 
@@ -313,10 +329,10 @@ class HGLESampler:
                 rank=compression.rank,
             )
 
-        raw_mean_energy = float(np.average(energies, weights=counts_array))
+        raw_mean_energy = float(np.average(energies, weights=counts_array)) + self._identity_offset
 
         evaluation = HGLEEvaluation(
-            energy=compression.energy,
+            energy=compression.energy + self._identity_offset,
             compression=compression,
             diagnostics=diagnostics,
             counts=counts,
@@ -448,10 +464,10 @@ class HGLESampler:
             )
 
         # Raw sample mean from the same (pre-merge) samples used for diagnostics.
-        raw_mean_energy = float(np.average(energies, weights=counts_array))
+        raw_mean_energy = float(np.average(energies, weights=counts_array)) + self._identity_offset
 
         evaluation = HGLEEvaluation(
-            energy=compression.energy,
+            energy=compression.energy + self._identity_offset,
             compression=compression,
             diagnostics=diagnostics,
             counts=counts,
