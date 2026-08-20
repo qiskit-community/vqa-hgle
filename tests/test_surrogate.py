@@ -216,6 +216,75 @@ class TestSurrogateHandler:
         assert X.shape == (2, 2)
         assert y.shape == (2,)
 
+    def test_pop_matching_prediction_none_before_should_evaluate(self):
+        """Test that there is no cached prediction until should_evaluate runs."""
+        config = SurrogateConfig(n_initial=3)
+        handler = _SurrogateHandler(config)
+
+        for i in range(3):
+            handler.add_observation(np.random.randn(2), -float(i))
+
+        assert handler.pop_matching_prediction(np.array([0.5, 0.5])) is None
+
+    def test_pop_matching_prediction_matches_after_should_evaluate(self):
+        """Test that a cached prediction is returned for the exact params it was made for."""
+        config = SurrogateConfig(n_initial=3, improvement_threshold=0.5)
+        handler = _SurrogateHandler(config)
+
+        np.random.seed(0)
+        for i in range(3):
+            handler.add_observation(np.random.randn(2), -float(i))
+
+        params = np.array([0.5, 0.5])
+        handler.should_evaluate(params)
+
+        prediction = handler.pop_matching_prediction(params)
+        assert prediction is not None
+        assert isinstance(prediction, SurrogatePrediction)
+
+    def test_pop_matching_prediction_none_for_different_params(self):
+        """Test that a cached prediction does not match unrelated params."""
+        config = SurrogateConfig(n_initial=3, improvement_threshold=0.5)
+        handler = _SurrogateHandler(config)
+
+        np.random.seed(0)
+        for i in range(3):
+            handler.add_observation(np.random.randn(2), -float(i))
+
+        handler.should_evaluate(np.array([0.5, 0.5]))
+
+        assert handler.pop_matching_prediction(np.array([9.0, 9.0])) is None
+
+    def test_pop_matching_prediction_consumed_once(self):
+        """Test that popping a prediction clears it (no double-counting)."""
+        config = SurrogateConfig(n_initial=3, improvement_threshold=0.5)
+        handler = _SurrogateHandler(config)
+
+        np.random.seed(0)
+        for i in range(3):
+            handler.add_observation(np.random.randn(2), -float(i))
+
+        params = np.array([0.5, 0.5])
+        handler.should_evaluate(params)
+
+        assert handler.pop_matching_prediction(params) is not None
+        assert handler.pop_matching_prediction(params) is None
+
+    def test_clear_resets_cached_prediction(self):
+        """Test that clear() also clears any cached prediction."""
+        config = SurrogateConfig(n_initial=3, improvement_threshold=0.5)
+        handler = _SurrogateHandler(config)
+
+        np.random.seed(0)
+        for i in range(3):
+            handler.add_observation(np.random.randn(2), -float(i))
+
+        params = np.array([0.5, 0.5])
+        handler.should_evaluate(params)
+        handler.clear()
+
+        assert handler.pop_matching_prediction(params) is None
+
 
 @pytest.mark.skipif(not _HAS_SKLEARN, reason="scikit-learn not installed")
 class TestSurrogateIntegration:
@@ -322,6 +391,31 @@ class TestSurrogateIntegration:
             assert isinstance(result.energy, float)
 
         assert hgle.eval_count == 5
+
+    def test_surrogate_calibration_history(self, simple_setup):
+        """Test that predicted-vs-actual pairs accumulate once the surrogate is ready."""
+        sampler, ansatz, cost_op = simple_setup
+        config = HGLEConfig(
+            n_samples=256,
+            surrogate=SurrogateConfig(n_initial=3, improvement_threshold=0.5),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+
+        # Initial phase: surrogate not ready, no predictions cached yet.
+        for i in range(3):
+            hgle.evaluate(np.array([0.5 + i * 0.05, 0.3 + i * 0.05]))
+        assert hgle.surrogate_calibration_history == []
+
+        # Once ready, should_evaluate caches a prediction for each subsequent
+        # real evaluation's exact params, which update_history then matches.
+        for i in range(3, 6):
+            hgle.evaluate(np.array([0.5 + i * 0.05, 0.3 + i * 0.05]))
+
+        calibration = hgle.surrogate_calibration_history
+        assert len(calibration) >= 1
+        for actual, predicted in calibration:
+            assert isinstance(actual, float)
+            assert isinstance(predicted, float)
 
 
 class TestSurrogateConfigDefaults:

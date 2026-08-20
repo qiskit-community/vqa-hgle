@@ -292,18 +292,30 @@ class _StrategyPipeline:
         self,
         evaluation: HGLEEvaluation,
         params: NDArray[np.float64] | None = None,
-    ) -> None:
+    ) -> tuple[float, float] | None:
         """Update internal history and call on_evaluation_complete hooks.
 
         Args:
             evaluation: The evaluation result.
             params: Parameters used for this evaluation.
+
+        Returns:
+            (predicted_mean, predicted_std) from the surrogate if it had
+            cached a prediction for these exact params, else None.
         """
         self._history.append(evaluation)
 
         obs_params = params if params is not None else self._prev_params
         if obs_params is None:
-            return
+            return None
+
+        # Surrogate's prediction for this point (if any) must be read out
+        # before on_evaluation_complete trains the GP on the real energy.
+        calibration = None
+        if self._surrogate is not None and hasattr(self._surrogate, "pop_matching_prediction"):
+            prediction = self._surrogate.pop_matching_prediction(obs_params)
+            if prediction is not None:
+                calibration = (prediction.mean, prediction.std)
 
         ctx = EvaluationContext(
             params=obs_params,
@@ -315,6 +327,8 @@ class _StrategyPipeline:
 
         for handler in self._handlers:
             handler.on_evaluation_complete(ctx, evaluation.energy)
+
+        return calibration
 
     # Backward-compatible methods for existing code
 
