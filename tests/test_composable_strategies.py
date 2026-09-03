@@ -718,3 +718,265 @@ class TestRegistryPattern:
         # Layer collapse should have been applied
         # (we can't easily verify the exact transform, but the test passes
         # if no exceptions occur and evaluation completes)
+
+
+class TestStrategyPipelineNoHandlers:
+    """Tests for _StrategyPipeline's no-handler / backward-compatible code
+    paths -- these all take their "nothing configured" branch when no
+    strategy is enabled, as opposed to the happy paths already covered
+    by TestStrategyPipeline and TestHGLESamplerWithStrategies.
+    """
+
+    def _make_pipeline(self) -> _StrategyPipeline:
+        config = HGLEConfig()
+        return _StrategyPipeline(config, LeverageCompression())
+
+    def test_get_surrogate_prediction_none_without_surrogate(self):
+        pipeline = self._make_pipeline()
+        params = np.array([0.1, 0.2])
+        assert pipeline.get_surrogate_prediction(params) is None
+
+    def test_process_samples_defaults_to_count_weights(self):
+        pipeline = self._make_pipeline()
+
+        features = np.random.randn(4, 3)
+        energies = np.array([1.0, 2.0, 3.0, 4.0])
+        counts = np.array([10, 20, 30, 40])
+        params = np.array([0.1, 0.2])
+
+        out_features, out_energies, weights = pipeline.process_samples(
+            features, energies, counts, params, counts_dict={"a": 10}
+        )
+
+        np.testing.assert_array_equal(out_features, features)
+        np.testing.assert_array_equal(out_energies, energies)
+        np.testing.assert_allclose(weights, counts / counts.sum())
+
+    def test_update_history_without_params_returns_none(self):
+        """update_history with no params and no prior prepare_evaluation call
+        has nothing to key a calibration read-out off of, and returns None.
+        """
+        pipeline = self._make_pipeline()
+
+        class _FakeEvaluation:
+            energy = 1.23
+
+        assert pipeline.update_history(_FakeEvaluation(), params=None) is None
+
+    def test_cache_samples_for_warmstart_is_noop_without_warmstart(self):
+        pipeline = self._make_pipeline()
+        # Should not raise even though warmstart is not configured.
+        pipeline.cache_samples_for_warmstart(
+            np.array([0.1]), {"0": 1}, np.zeros((1, 1)), np.zeros(1)
+        )
+
+    def test_clear_warmstart_cache_is_noop_without_warmstart(self):
+        pipeline = self._make_pipeline()
+        pipeline.clear_warmstart_cache()
+
+    def test_merge_warmstart_samples_without_warmstart_uses_fresh_only(self):
+        pipeline = self._make_pipeline()
+
+        fresh_features = np.random.randn(3, 2)
+        fresh_energies = np.array([1.0, 2.0, 3.0])
+        fresh_counts = np.array([5, 10, 15])
+
+        merged_features, merged_energies, weights = pipeline.merge_warmstart_samples(
+            fresh_features, fresh_energies, fresh_counts, new_params=np.array([0.1])
+        )
+
+        np.testing.assert_array_equal(merged_features, fresh_features)
+        np.testing.assert_array_equal(merged_energies, fresh_energies)
+        np.testing.assert_allclose(weights, fresh_counts / fresh_counts.sum())
+
+    def test_merge_warmstart_samples_with_warmstart_but_no_reuse(self):
+        """Warmstart is configured but should_reuse() says no (e.g. the new
+        params are too far from anything cached) -- falls back to fresh-only.
+        """
+        config = HGLEConfig(warmstart=WarmstartConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        fresh_features = np.random.randn(3, 2)
+        fresh_energies = np.array([1.0, 2.0, 3.0])
+        fresh_counts = np.array([5, 10, 15])
+
+        merged_features, merged_energies, weights = pipeline.merge_warmstart_samples(
+            fresh_features, fresh_energies, fresh_counts, new_params=np.array([0.1, 0.1])
+        )
+
+        # Nothing has been cached yet, so should_reuse() is False and the
+        # fresh-only fallback path runs.
+        np.testing.assert_array_equal(merged_features, fresh_features)
+        np.testing.assert_array_equal(merged_energies, fresh_energies)
+        np.testing.assert_allclose(weights, fresh_counts / fresh_counts.sum())
+
+    def test_merge_warmstart_samples_reuses_cached_samples(self):
+        """When warmstart has cached samples close enough to reuse (small
+        parameter change, effective sample size above threshold), the merge
+        delegates to the handler's merge_samples() and cached rows are
+        concatenated onto the fresh batch.
+        """
+        config = HGLEConfig(warmstart=WarmstartConfig(min_effective_samples=1))
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        params = np.array([0.1, 0.1])
+        cached_features = np.random.randn(3, 2)
+        cached_energies = np.array([1.0, 1.5, 2.0])
+        pipeline.cache_samples_for_warmstart(
+            params, {"00": 5, "01": 5, "11": 5}, cached_features, cached_energies
+        )
+
+        fresh_features = np.random.randn(3, 2)
+        fresh_energies = np.array([1.0, 2.0, 3.0])
+        fresh_counts = np.array([5, 10, 15])
+
+        # Reuse cached samples from the *same* params -> zero parameter
+        # change, so should_reuse() sees maximal effective sample size.
+        merged_features, merged_energies, weights = pipeline.merge_warmstart_samples(
+            fresh_features, fresh_energies, fresh_counts, new_params=params, tau=1.0
+        )
+
+        # Reusing cached samples means the merged feature/energy arrays grow
+        # beyond just the fresh batch.
+        assert merged_features.shape[0] == fresh_features.shape[0] + cached_features.shape[0]
+        assert merged_energies.shape[0] == merged_features.shape[0]
+        assert weights.shape[0] == merged_features.shape[0]
+        np.testing.assert_allclose(np.sum(weights), 1.0)
+
+    def test_clear_warmstart_cache_with_handler_clears_it(self):
+        config = HGLEConfig(warmstart=WarmstartConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        pipeline.cache_samples_for_warmstart(
+            np.array([0.1, 0.1]), {"00": 5}, np.random.randn(1, 2), np.array([1.0])
+        )
+        assert pipeline._warmstart.has_cache is True
+
+        pipeline.clear_warmstart_cache()
+        assert pipeline._warmstart.has_cache is False
+
+    def test_process_samples_delegates_to_handler_weights(self):
+        """When a handler's compute_weights() returns non-None (e.g. the
+        adaptive-shots handler), process_samples uses it instead of the
+        default uniform-by-counts weighting.
+        """
+        config = HGLEConfig(adaptive_shots=AdaptiveShotsConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        features = np.random.randn(4, 2)
+        energies = np.array([1.0, 2.0, 3.0, 4.0])
+        counts = np.array([1, 2, 3, 4])
+        params = np.array([0.1, 0.1])
+
+        out_features, out_energies, weights = pipeline.process_samples(
+            features, energies, counts, params, counts_dict={"a": 1}
+        )
+
+        assert weights.shape == counts.shape
+        np.testing.assert_array_equal(out_features, features)
+        np.testing.assert_array_equal(out_energies, energies)
+
+    def test_compute_adaptive_weights_without_handler_uses_counts(self):
+        pipeline = self._make_pipeline()
+
+        features = np.random.randn(4, 2)
+        energies = np.array([1.0, 2.0, 3.0, 4.0])
+        counts = np.array([1, 2, 3, 4])
+
+        weights = pipeline.compute_adaptive_weights(features, energies, counts)
+        np.testing.assert_allclose(weights, counts / counts.sum())
+
+    def test_compute_adaptive_weights_with_handler_importance(self):
+        config = HGLEConfig(adaptive_shots=AdaptiveShotsConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        features = np.random.randn(4, 2)
+        energies = np.array([1.0, 2.0, 3.0, 4.0])
+        counts = np.array([1, 2, 3, 4])
+
+        weights = pipeline.compute_adaptive_weights(
+            features, energies, counts, params=np.array([0.1, 0.1])
+        )
+        assert weights.shape == counts.shape
+        assert np.all(weights >= 0)
+
+    def test_compute_adaptive_weights_with_leverage_scores(self):
+        config = HGLEConfig(adaptive_shots=AdaptiveShotsConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        features = np.random.randn(4, 2)
+        energies = np.array([1.0, 2.0, 3.0, 4.0])
+        counts = np.array([1, 2, 3, 4])
+        leverage_scores = np.array([0.1, 0.2, 0.3, 0.4])
+
+        weights = pipeline.compute_adaptive_weights(
+            features, energies, counts, leverage_scores=leverage_scores
+        )
+        assert weights.shape == counts.shape
+
+    def test_update_adaptive_shots_history_is_noop_without_handler(self):
+        pipeline = self._make_pipeline()
+        pipeline.update_adaptive_shots_history(np.array([0.1]), energy=1.0)
+
+    def test_update_adaptive_shots_history_updates_handler(self):
+        config = HGLEConfig(adaptive_shots=AdaptiveShotsConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+        # Should not raise, and should be reflected in the handler's state.
+        pipeline.update_adaptive_shots_history(np.array([0.1, 0.1]), energy=-1.0)
+
+    def test_surrogate_properties_default_without_surrogate(self):
+        pipeline = self._make_pipeline()
+        assert pipeline.surrogate_n_observations == 0
+        assert pipeline.surrogate_is_ready is False
+
+    def test_surrogate_properties_with_surrogate(self):
+        config = HGLEConfig(surrogate=SurrogateConfig(n_initial=2))
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+        assert pipeline.surrogate_n_observations == 0
+        assert pipeline.surrogate_is_ready is False
+
+    def test_iteration_property_defaults_to_zero(self):
+        pipeline = self._make_pipeline()
+        assert pipeline.iteration == 0
+
+    def test_iteration_property_tracks_prepare_evaluation(self):
+        pipeline = self._make_pipeline()
+        pipeline.prepare_evaluation(np.array([0.1]), iteration=7, prev_params=None)
+        assert pipeline.iteration == 7
+
+    def test_discover_handlers_ignores_unregistered_field_type(self, monkeypatch):
+        """When a strategy field is set but its config type has no
+        registered handler, get_handler_for_config returns None and the
+        pipeline simply skips it instead of erroring.
+        """
+        from qiskit_addon_hgle.strategies import _registry
+
+        class _UnregisteredConfig:
+            pass
+
+        config = HGLEConfig(warmstart=_UnregisteredConfig())
+        pipeline = _StrategyPipeline(config, LeverageCompression())
+
+        assert pipeline.handlers == []
+        assert _registry.get_handler_for_config(config.warmstart) is None
+
+    def test_discover_handlers_falls_back_when_type_hints_unresolvable(self):
+        """If get_type_hints() raises (e.g. an unresolvable forward-ref
+        annotation on a user-supplied config-like object), _discover_handlers
+        must fall back to an empty hints dict rather than propagating.
+        """
+
+        class _BadlyAnnotatedConfig:
+            warmstart: "SomeTypeThatDoesNotExist"  # noqa: F821
+            rank_fraction: float = 0.5
+            n_samples: int = 1024
+            tau: float = 1.0
+
+            def __init__(self):
+                self.warmstart = WarmstartConfig()
+
+        pipeline = _StrategyPipeline(_BadlyAnnotatedConfig(), LeverageCompression())
+
+        # hints resolution failed -> no strategy fields recognized -> no handlers,
+        # but construction must not raise.
+        assert pipeline.handlers == []

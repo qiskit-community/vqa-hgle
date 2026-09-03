@@ -33,6 +33,7 @@ from qiskit_addon_hgle.utils import (
     sequence_to_bitstring,
     brute_force_labs,
 )
+from qiskit_addon_hgle.utils.labs import build_labs_interactions, labs_interaction_count
 
 
 class TestLABSUtilities:
@@ -112,6 +113,59 @@ class TestLABSUtilities:
         # Round-trip
         recovered = sequence_to_bitstring(seq)
         assert recovered == bitstring
+
+    def test_autocorrelation_lag_out_of_range(self):
+        """Lags outside [1, n-1] contribute nothing, by definition."""
+        seq = [1, -1, 1, -1]
+        assert labs_autocorrelation(seq, 0) == 0
+        assert labs_autocorrelation(seq, len(seq)) == 0
+        assert labs_autocorrelation(seq, len(seq) + 3) == 0
+
+    def test_merit_factor_zero_energy_is_infinite(self):
+        """A sequence with zero LABS energy (all autocorrelations zero) has
+        an undefined/infinite merit factor rather than a division by zero.
+        """
+        # n=1: there are no valid lags (range(1, 1) is empty), so energy=0.
+        seq = [1]
+        assert labs_energy(seq) == 0
+        assert labs_merit_factor(seq) == float("inf")
+
+    def test_build_labs_interactions_basic(self):
+        """4-body interaction tuples for a small n; count matches the
+        locality breakdown reported by labs_interaction_count.
+        """
+        n = 5
+        interactions = build_labs_interactions(n)
+
+        assert len(interactions) > 0
+        for interaction in interactions:
+            assert len(interaction) == 4
+            assert list(interaction) == sorted(interaction)
+            assert all(0 <= idx < n for idx in interaction)
+
+        counts = labs_interaction_count(n)
+        assert len(interactions) == sum(counts.values())
+
+    def test_build_labs_interactions_trivial_n(self):
+        """n=2 has only k=1 and a single i, so no j>i pair exists."""
+        assert build_labs_interactions(2) == []
+
+    def test_labs_interaction_count_breakdown(self):
+        """Sanity-check the locality breakdown against direct enumeration."""
+        n = 6
+        counts = labs_interaction_count(n)
+
+        assert set(counts) == {"2-body", "3-body", "4-body"}
+        assert all(v >= 0 for v in counts.values())
+        assert counts["4-body"] > 0, "n=6 should have some 4-body interactions"
+
+        total_pairs = sum(
+            1
+            for k in range(1, n)
+            for i in range(n - k)
+            for j in range(i + 1, n - k)
+        )
+        assert sum(counts.values()) == total_pairs
 
     def test_brute_force_small(self):
         """Test brute force solver for small n."""
