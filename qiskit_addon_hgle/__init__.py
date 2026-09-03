@@ -58,6 +58,7 @@ from .features_higher_order import (
     get_hamiltonian_locality,
     is_ising_hamiltonian,
 )
+from .direct_aer_sampler import DirectAerSamplerAdapter
 from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
@@ -149,6 +150,7 @@ __all__ = [
     "HGLESampler",
     "HGLEConfig",
     "HGLEEvaluation",
+    "DirectAerSamplerAdapter",
     # Layer 3: Adaptive HGLE
     "AdaptiveHGLE",
     "AdaptiveConfig",
