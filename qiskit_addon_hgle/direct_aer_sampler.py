@@ -127,9 +127,9 @@ class DirectAerSamplerAdapter:
             else:
                 run_kwargs["seed_simulator"] = int(self._rng.integers(0, 2**31 - 1))
 
-            job = self._backend.run(circuit, **run_kwargs)
+            job = self._backend.run([circuit], **run_kwargs)
             aer_result = job.result()
-            counts = aer_result.get_counts()
+            counts = aer_result.get_counts(0)
 
             meas = SimpleNamespace(get_counts=lambda c=counts: c)
             pub_results.append(SimpleNamespace(data=SimpleNamespace(meas=meas)))
