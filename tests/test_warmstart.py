@@ -7,6 +7,7 @@ from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
 from qiskit_addon_hgle import HGLEConfig, HGLESampler, WarmstartConfig
+from qiskit_addon_hgle.strategies._base_handler import EvaluationContext
 from qiskit_addon_hgle.strategies._warmstart import CachedSamples, _WarmstartHandler
 
 
@@ -208,6 +209,170 @@ class TestWarmstartHandler:
         assert not handler.has_cache
         assert handler.cache_size == 0
         assert handler.n_reuses == 0
+
+    def test_compute_importance_weights_no_cache(self):
+        """Test compute_importance_weights returns empty arrays with no cache."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        weights, n_eff = handler.compute_importance_weights(np.array([0.5, 0.3]))
+
+        assert len(weights) == 0
+        assert n_eff == 0.0
+
+    def test_get_reweighted_samples_no_cache_raises(self):
+        """Test get_reweighted_samples raises ValueError with no cache."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        with pytest.raises(ValueError, match="No cached samples available"):
+            handler.get_reweighted_samples(np.array([0.5, 0.3]))
+
+    def test_clear_method_resets_state(self):
+        """Test the clear() alias resets cache state like clear_cache()."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        params = np.array([0.5, 0.3])
+        counts = {"00": 10}
+        features = np.random.randn(1, 3)
+        energies = np.random.randn(1)
+
+        handler.cache_samples(params, counts, features, energies)
+        assert handler.has_cache
+
+        handler.clear()
+        assert not handler.has_cache
+        assert handler.cache_size == 0
+        assert handler.n_reuses == 0
+
+    def test_on_samples_collected_missing_fields_returns_unchanged(self):
+        """Test on_samples_collected is a no-op when features/energies/counts are None."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        ctx = EvaluationContext(
+            params=np.array([0.5, 0.3]),
+            transformed_params=np.array([0.5, 0.3]),
+            iteration=0,
+            prev_params=None,
+            tau=1.0,
+        )
+
+        result = handler.on_samples_collected(ctx)
+        assert result is ctx
+        assert result.features is None
+
+    def test_on_samples_collected_merges_when_cache_reusable(self):
+        """Test on_samples_collected merges fresh and cached samples on cache hit."""
+        config = WarmstartConfig(reuse_fraction=0.3, min_effective_samples=1)
+        handler = _WarmstartHandler(config)
+
+        cached_params = np.array([0.5, 0.3])
+        cached_counts = {"00": 10, "01": 20}
+        cached_features = np.array([[1.0, 2.0], [3.0, 4.0]])
+        cached_energies = np.array([0.5, 1.5])
+        handler.cache_samples(cached_params, cached_counts, cached_features, cached_energies)
+
+        fresh_features = np.array([[5.0, 6.0], [7.0, 8.0]])
+        fresh_energies = np.array([1.0, 2.0])
+        fresh_counts = np.array([15, 25], dtype=np.int64)
+
+        ctx = EvaluationContext(
+            params=np.array([0.51, 0.31]),
+            transformed_params=np.array([0.51, 0.31]),
+            iteration=1,
+            prev_params=cached_params,
+            tau=1.0,
+            features=fresh_features,
+            energies=fresh_energies,
+            counts=fresh_counts,
+        )
+
+        result = handler.on_samples_collected(ctx)
+
+        assert result.extra["warmstart_merged"] is True
+        assert result.extra["warmstart_enabled"] is True
+        assert result.extra["should_reuse"] is True
+        assert result.features.shape == (4, 2)
+        assert len(result.energies) == 4
+        assert len(result.weights) == 4
+        assert np.isclose(np.sum(result.weights), 1.0)
+
+    def test_on_samples_collected_no_merge_when_reuse_not_recommended(self):
+        """Test on_samples_collected leaves context unchanged when should_reuse is False."""
+        config = WarmstartConfig(reuse_fraction=0.3, min_effective_samples=10_000)
+        handler = _WarmstartHandler(config)
+
+        cached_params = np.array([0.5, 0.3])
+        cached_counts = {"00": 5, "01": 5}
+        cached_features = np.array([[1.0, 2.0], [3.0, 4.0]])
+        cached_energies = np.array([100.0, -100.0])
+        handler.cache_samples(cached_params, cached_counts, cached_features, cached_energies)
+
+        fresh_features = np.array([[5.0, 6.0]])
+        fresh_energies = np.array([1.0])
+        fresh_counts = np.array([15], dtype=np.int64)
+
+        ctx = EvaluationContext(
+            params=np.array([5.0, 5.0]),
+            transformed_params=np.array([5.0, 5.0]),
+            iteration=1,
+            prev_params=cached_params,
+            tau=1.0,
+            features=fresh_features,
+            energies=fresh_energies,
+            counts=fresh_counts,
+        )
+
+        result = handler.on_samples_collected(ctx)
+
+        assert "warmstart_merged" not in result.extra
+        assert result.features is fresh_features
+
+    def test_on_evaluation_complete_caches_from_original_data(self):
+        """Test on_evaluation_complete caches samples using original_* extras."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        original_counts = {"00": 10, "01": 20}
+        original_features = np.array([[1.0, 2.0], [3.0, 4.0]])
+        original_energies = np.array([0.5, 1.5])
+
+        ctx = EvaluationContext(
+            params=np.array([0.5, 0.3]),
+            transformed_params=np.array([0.5, 0.3]),
+            iteration=0,
+            prev_params=None,
+            tau=1.0,
+            extra={
+                "original_counts": original_counts,
+                "original_features": original_features,
+                "original_energies": original_energies,
+            },
+        )
+
+        handler.on_evaluation_complete(ctx, energy=-1.0)
+
+        assert handler.has_cache
+        assert handler.cache_size == 2
+
+    def test_on_evaluation_complete_skips_without_original_data(self):
+        """Test on_evaluation_complete is a no-op when original_* extras are absent."""
+        config = WarmstartConfig()
+        handler = _WarmstartHandler(config)
+
+        ctx = EvaluationContext(
+            params=np.array([0.5, 0.3]),
+            transformed_params=np.array([0.5, 0.3]),
+            iteration=0,
+            prev_params=None,
+            tau=1.0,
+        )
+
+        handler.on_evaluation_complete(ctx, energy=-1.0)
+
+        assert not handler.has_cache
 
     def test_weight_clipping(self):
         """Test that importance weights are clipped."""

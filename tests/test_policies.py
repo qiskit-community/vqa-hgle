@@ -286,6 +286,121 @@ class TestEESScorer:
         scores = scorer.compute(inp)
         assert 0.4 < scores["ees"] < 0.6
 
+    def test_zero_total_budget_returns_default(self):
+        """Test EES defaults to 0.5 when total_budget <= 0."""
+        scorer = EESScorer(steepness=5.0)
+
+        inp = PolicyInput(
+            energies={"svd": -5.0},
+            kappas={"svd": 0.1},
+            iteration=0,
+            total_budget=0,
+            best_energy=-6.0,
+        )
+
+        scores = scorer.compute(inp)
+        assert scores["ees"] == 0.5
+
+    def test_energy_progress_with_initial_gap(self):
+        """Test energy-based EES branch when initial_energy_gap is provided."""
+        scorer = EESScorer(steepness=5.0, use_energy_progress=True)
+
+        inp = PolicyInput(
+            energies={"direct": -3.0},
+            kappas={"direct": 0.0},
+            iteration=50,
+            total_budget=100,
+            best_energy=-5.0,
+            extra={"initial_energy_gap": 4.0},
+        )
+
+        scores = scorer.compute(inp)
+        assert 0.0 <= scores["ees"] <= 1.0
+
+    def test_energy_progress_clamps_extreme_gap(self):
+        """Test energy_progress is clamped to [-1, 1] for extreme deviations."""
+        scorer = EESScorer(steepness=5.0, use_energy_progress=True)
+
+        inp = PolicyInput(
+            energies={"direct": 100.0},
+            kappas={"direct": 0.0},
+            iteration=10,
+            total_budget=100,
+            best_energy=-5.0,
+            extra={"initial_energy_gap": 1.0},
+        )
+
+        scores = scorer.compute(inp)
+        assert 0.0 <= scores["ees"] <= 1.0
+
+    def test_energy_progress_without_initial_gap_falls_back(self):
+        """Test energy-based EES falls back to iteration-only when gap is missing."""
+        scorer = EESScorer(steepness=5.0, use_energy_progress=True)
+
+        inp = PolicyInput(
+            energies={"direct": -3.0},
+            kappas={"direct": 0.0},
+            iteration=0,
+            total_budget=100,
+            best_energy=-5.0,
+        )
+
+        scores = scorer.compute(inp)
+        fallback_scorer = EESScorer(steepness=5.0, use_energy_progress=False)
+        fallback_scores = fallback_scorer.compute(inp)
+        assert scores["ees"] == pytest.approx(fallback_scores["ees"])
+
+    def test_energy_progress_with_tiny_initial_gap_falls_back(self):
+        """Test energy-based EES falls back when initial_energy_gap is ~0."""
+        scorer = EESScorer(steepness=5.0, use_energy_progress=True)
+
+        inp = PolicyInput(
+            energies={"direct": -3.0},
+            kappas={"direct": 0.0},
+            iteration=0,
+            total_budget=100,
+            best_energy=-5.0,
+            extra={"initial_energy_gap": 1e-12},
+        )
+
+        scores = scorer.compute(inp)
+        fallback_scorer = EESScorer(steepness=5.0, use_energy_progress=False)
+        fallback_scores = fallback_scorer.compute(inp)
+        assert scores["ees"] == pytest.approx(fallback_scores["ees"])
+
+    def test_energy_progress_requires_finite_best_energy(self):
+        """Test energy-based EES branch is skipped when best_energy is inf."""
+        scorer = EESScorer(steepness=5.0, use_energy_progress=True)
+
+        inp = PolicyInput(
+            energies={"direct": -3.0},
+            kappas={"direct": 0.0},
+            iteration=50,
+            total_budget=100,
+            best_energy=float("inf"),
+            extra={"initial_energy_gap": 4.0},
+        )
+
+        scores = scorer.compute(inp)
+        fallback_scorer = EESScorer(steepness=5.0, use_energy_progress=False)
+        fallback_scores = fallback_scorer.compute(inp)
+        assert scores["ees"] == pytest.approx(fallback_scores["ees"])
+
+    def test_reset_is_noop(self):
+        """Test reset() does not raise and does not change behavior."""
+        scorer = EESScorer(steepness=5.0)
+        scorer.reset()
+
+        inp = PolicyInput(
+            energies={"svd": -5.0},
+            kappas={"svd": 0.1},
+            iteration=0,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+        scores = scorer.compute(inp)
+        assert scores["ees"] > 0.9
+
 
 class TestLSSScorer:
     """Tests for LSS scorer."""

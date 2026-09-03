@@ -5,10 +5,16 @@ import pytest
 
 from qiskit_addon_hgle.diagnostics_multi_fidelity import (
     MultiFidelityDiagnostics,
+    compute_bds,
+    compute_bds_rolling,
     compute_cqs,
     compute_css,
+    compute_css_with_bds,
     compute_ees,
+    compute_energy_improvement_rate,
+    compute_gai,
     compute_lss,
+    compute_mean_gai,
     compute_multi_fidelity_diagnostics,
     compute_vrs,
     compute_weights_from_css,
@@ -103,6 +109,42 @@ class TestComputeEES:
         """Should handle zero budget gracefully."""
         ees = compute_ees(iteration=50, total_budget=0)
         assert ees == 0.5  # Default
+
+    def test_energy_progress_branch(self):
+        """Energy-based EES branch should be used when all three args are given."""
+        ees_energy = compute_ees(
+            iteration=50,
+            total_budget=100,
+            current_energy=-1.0,
+            best_energy=-5.0,
+            initial_energy_gap=4.0,
+        )
+        ees_basic = compute_ees(iteration=50, total_budget=100)
+        assert 0.0 < ees_energy < 1.0
+        assert ees_energy != pytest.approx(ees_basic)
+
+    def test_energy_progress_tiny_gap_treated_as_zero(self):
+        """When initial_energy_gap is ~0, energy_progress should be treated as 0."""
+        ees_tiny_gap = compute_ees(
+            iteration=50,
+            total_budget=100,
+            current_energy=-3.0,
+            best_energy=-5.0,
+            initial_energy_gap=1e-12,
+        )
+        # energy_progress=0.0 -> x = steepness * (0.0 - progress), same as
+        # passing initial_energy_gap that makes energy_progress evaluate to 0.
+        expected_x = 5.0 * (0.0 - 0.5)
+        expected = 1.0 / (1.0 + np.exp(-expected_x))
+        assert ees_tiny_gap == pytest.approx(expected)
+
+    def test_energy_progress_requires_all_three_args(self):
+        """Partial energy args (missing one of three) should fall back to basic EES."""
+        ees_partial = compute_ees(
+            iteration=50, total_budget=100, current_energy=-3.0, best_energy=-5.0
+        )
+        ees_basic = compute_ees(iteration=50, total_budget=100)
+        assert ees_partial == pytest.approx(ees_basic)
 
 
 class TestComputeLSS:
@@ -303,6 +345,11 @@ class TestEstimateVariance:
         var = estimate_variance_rolling([1.0])
         assert var == 1.0  # Default
 
+    def test_bootstrap_variance_empty_energies(self):
+        """Bootstrap variance should return 0.0 for empty energies array."""
+        var = estimate_variance_bootstrap(np.array([]), np.array([]))
+        assert var == 0.0
+
 
 class TestComputeMultiFidelityDiagnostics:
     """Tests for the full diagnostics computation."""
@@ -468,7 +515,6 @@ class TestComputeGAI:
 
     def test_identical_gradients(self):
         """Identical gradients should have GAI = 1."""
-        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
 
         g1 = np.array([1.0, 2.0, 3.0])
         g2 = np.array([1.0, 2.0, 3.0])
@@ -476,7 +522,6 @@ class TestComputeGAI:
 
     def test_opposite_gradients(self):
         """Opposite gradients should have GAI = -1."""
-        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
 
         g1 = np.array([1.0, 0.0])
         g2 = np.array([-1.0, 0.0])
@@ -484,7 +529,6 @@ class TestComputeGAI:
 
     def test_orthogonal_gradients(self):
         """Orthogonal gradients should have GAI = 0."""
-        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
 
         g1 = np.array([1.0, 0.0])
         g2 = np.array([0.0, 1.0])
@@ -492,7 +536,6 @@ class TestComputeGAI:
 
     def test_similar_gradients(self):
         """Similar gradients should have high GAI."""
-        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
 
         g1 = np.array([1.0, 0.0])
         g2 = np.array([0.9, 0.1])
@@ -501,11 +544,36 @@ class TestComputeGAI:
 
     def test_zero_gradient_handling(self):
         """Zero gradient should return default GAI = 1."""
-        from qiskit_addon_hgle.diagnostics_multi_fidelity import compute_gai
 
         g1 = np.array([0.0, 0.0])
         g2 = np.array([1.0, 1.0])
         assert compute_gai(g1, g2) == 1.0
+
+
+class TestComputeMeanGAI:
+    """Tests for pairwise and mean Gradient Agreement Index computation."""
+
+    def test_identical_gradients_all_pairs(self):
+        """All-identical gradients should give GAI = 1 for every pair."""
+        g = np.array([1.0, 2.0, 3.0])
+        gai_svd_pb, gai_svd_d, gai_pb_d, mean_gai_svd = compute_mean_gai(g, g, g)
+        assert gai_svd_pb == pytest.approx(1.0)
+        assert gai_svd_d == pytest.approx(1.0)
+        assert gai_pb_d == pytest.approx(1.0)
+        assert mean_gai_svd == pytest.approx(1.0)
+
+    def test_mean_gai_is_minimum_of_svd_pairs(self):
+        """mean_gai_svd should be the min of gai_svd_pb and gai_svd_d."""
+        grad_svd = np.array([1.0, 0.0])
+        grad_pb = np.array([0.9, 0.1])  # near agreement with svd
+        grad_d = np.array([-1.0, 0.0])  # opposite of svd
+
+        gai_svd_pb, gai_svd_d, _gai_pb_d, mean_gai_svd = compute_mean_gai(
+            grad_svd, grad_pb, grad_d
+        )
+        assert gai_svd_d == pytest.approx(-1.0)
+        assert mean_gai_svd == pytest.approx(min(gai_svd_pb, gai_svd_d))
+        assert mean_gai_svd == pytest.approx(gai_svd_d)
 
 
 class TestStagnationDetection:
@@ -582,6 +650,142 @@ class TestStagnationShift:
         new_high = apply_stagnation_shift(weights, True, adaptation_rate=0.5)
         # Higher rate = more shift toward exploration
         assert new_high[0] > new_low[0]
+
+
+class TestComputeEnergyImprovementRate:
+    """Tests for edge cases of compute_energy_improvement_rate."""
+
+    def test_short_history_returns_default(self):
+        """Fewer than 2 history points should default to 1.0 (assume improving)."""
+        assert compute_energy_improvement_rate([-5.0]) == 1.0
+        assert compute_energy_improvement_rate([]) == 1.0
+
+    def test_windowed_recent_shorter_than_two_returns_default(self):
+        """window_size=1 leaves a single-point window even with longer history."""
+        history = [-5.0, -6.0, -7.0]
+        eir = compute_energy_improvement_rate(history, window_size=1)
+        assert eir == 1.0
+
+    def test_near_zero_starting_energy_uses_plain_difference(self):
+        """When |e_old| is ~0, EIR should be the raw difference, not a ratio."""
+        history = [1e-12, -3.0]
+        eir = compute_energy_improvement_rate(history)
+        assert eir == pytest.approx(1e-12 - (-3.0))
+
+    def test_normal_case_uses_relative_improvement(self):
+        """Normal improving history should use (e_old - e_new) / |e_old|."""
+        history = [-4.0, -5.0]
+        eir = compute_energy_improvement_rate(history)
+        assert eir == pytest.approx((-4.0 - (-5.0)) / abs(-4.0))
+
+
+class TestComputeBDS:
+    """Tests for single-point Bias Detection Score computation."""
+
+    def test_low_bias_case(self):
+        """Estimates close to direct energy should give high BDS."""
+        bds_svd, bds_pb, bds_d = compute_bds(E_svd=-5.0, E_pb=-4.9, E_d=-5.1)
+        assert bds_d == 1.0
+        assert 0.0 <= bds_svd <= 1.0
+        assert 0.0 <= bds_pb <= 1.0
+
+    def test_high_bias_case_clamped_to_zero(self):
+        """Large deviation relative to scale should clamp BDS to 0."""
+        bds_svd, _bds_pb, bds_d = compute_bds(E_svd=-3.0, E_pb=-4.8, E_d=-5.0)
+        assert bds_svd == pytest.approx(0.0)
+        assert bds_d == 1.0
+
+    def test_explicit_energy_scale_used(self):
+        """An explicit, sufficiently large energy_scale should be respected."""
+        bds_svd, bds_pb, _bds_d = compute_bds(
+            E_svd=-4.0, E_pb=-5.0, E_d=-5.0, energy_scale=10.0
+        )
+        assert bds_svd == pytest.approx(1.0 - 1.0 / 10.0)
+        assert bds_pb == pytest.approx(1.0)
+
+    def test_energy_scale_below_eps_triggers_autocompute(self):
+        """A near-zero explicit energy_scale should fall back to auto-computed scale."""
+        bds_svd, bds_pb, _bds_d = compute_bds(
+            E_svd=-3.0, E_pb=-4.8, E_d=-5.0, energy_scale=1e-15
+        )
+        # Should match the auto-computed-scale result (energy_scale=None)
+        bds_svd_auto, bds_pb_auto, _bds_d_auto = compute_bds(E_svd=-3.0, E_pb=-4.8, E_d=-5.0)
+        assert bds_svd == pytest.approx(bds_svd_auto)
+        assert bds_pb == pytest.approx(bds_pb_auto)
+
+
+class TestComputeBDSRolling:
+    """Tests for rolling-window Bias Detection Score computation."""
+
+    def test_short_history_returns_default(self):
+        """Fewer than 2 direct-history points should default to no bias."""
+        bds_svd, bds_pb, bds_d = compute_bds_rolling([-3.0], [-4.8], [-5.0])
+        assert (bds_svd, bds_pb, bds_d) == (1.0, 1.0, 1.0)
+
+    def test_mismatched_short_lengths_returns_default(self):
+        """If the shortest of the three windows is < 2, default to no bias."""
+        bds_svd, bds_pb, bds_d = compute_bds_rolling(
+            [-3.0], [-4.8, -4.9, -4.7], [-5.0, -5.1, -4.9]
+        )
+        assert (bds_svd, bds_pb, bds_d) == (1.0, 1.0, 1.0)
+
+    def test_systematic_bias_detected(self):
+        """A large systematic deviation in SVD should push its BDS toward 0."""
+        svd = [-3.0, -3.1, -2.9, -3.0, -3.1]
+        pb = [-4.8, -4.9, -4.7, -4.8, -4.9]
+        d = [-5.0, -5.1, -4.9, -5.0, -5.1]
+        bds_svd, bds_pb, bds_d = compute_bds_rolling(svd, pb, d, bias_threshold=0.2)
+        assert bds_svd == pytest.approx(0.0)
+        assert bds_pb > bds_svd
+        assert bds_d == 1.0
+
+    def test_no_bias_when_estimates_match_direct(self):
+        """Estimates equal to direct energies should give BDS = 1 for both."""
+        d = [-5.0, -5.1, -4.9, -5.0, -5.1]
+        bds_svd, bds_pb, bds_d = compute_bds_rolling(d, d, d, bias_threshold=0.2)
+        assert bds_svd == pytest.approx(1.0)
+        assert bds_pb == pytest.approx(1.0)
+        assert bds_d == 1.0
+
+    def test_window_size_limits_history_considered(self):
+        """Only the last window_size entries should affect the result."""
+        d = [-100.0, -100.0] + [-5.0] * 5
+        svd = [-100.0, -100.0] + [-5.0] * 5
+        pb = [-100.0, -100.0] + [-5.0] * 5
+        bds_svd, bds_pb, _bds_d = compute_bds_rolling(svd, pb, d, window_size=5)
+        assert bds_svd == pytest.approx(1.0)
+        assert bds_pb == pytest.approx(1.0)
+
+
+class TestComputeCSSWithBDS:
+    """Tests for the BDS-extended Composite Strategy Score."""
+
+    def test_low_bds_reduces_css_relative_to_plain_css(self):
+        """A biased strategy (low BDS) should score lower than the unbiased CSS."""
+        css_plain = compute_css(cqs=0.9, vrs=2.0, ees=0.5, lss=1.5)
+        css_biased = compute_css_with_bds(cqs=0.9, vrs=2.0, bds=0.3, ees=0.5, lss=1.5)
+        assert css_biased < css_plain
+
+    def test_bds_equal_one_matches_plain_css(self):
+        """BDS = 1.0 (no bias) should reduce to the plain CSS formula."""
+        css_plain = compute_css(cqs=0.9, vrs=2.0, ees=0.5, lss=1.5)
+        css_with_bds = compute_css_with_bds(cqs=0.9, vrs=2.0, bds=1.0, ees=0.5, lss=1.5)
+        assert css_with_bds == pytest.approx(css_plain)
+
+    def test_inputs_are_clamped(self):
+        """Out-of-range cqs/vrs/bds/ees should be clamped rather than raise."""
+        css = compute_css_with_bds(cqs=1.5, vrs=-1.0, bds=1.5, ees=-0.5, lss=1.5)
+        assert css > 0.0
+
+    def test_lambda_bds_scales_bias_penalty(self):
+        """A larger lambda_bds should penalize a biased strategy more heavily."""
+        css_low_lambda = compute_css_with_bds(
+            cqs=0.9, vrs=2.0, bds=0.3, ees=0.5, lss=1.5, lambda_bds=1.0
+        )
+        css_high_lambda = compute_css_with_bds(
+            cqs=0.9, vrs=2.0, bds=0.3, ees=0.5, lss=1.5, lambda_bds=3.0
+        )
+        assert css_high_lambda < css_low_lambda
 
 
 class TestLSSFromEnergyHistory:
