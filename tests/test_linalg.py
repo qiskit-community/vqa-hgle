@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+import qiskit_addon_hgle.linalg as linalg_module
 from qiskit_addon_hgle.linalg import (
     safe_svd,
     get_svd_backend,
@@ -10,6 +11,125 @@ from qiskit_addon_hgle.linalg import (
     _HAS_TORCH,
     _HAS_SCIPY,
 )
+
+
+class _FakeDevice:
+    """Stand-in for torch.device: just remembers its type string."""
+
+    def __init__(self, type_: str):
+        self.type = type_
+
+    def __eq__(self, other):
+        return isinstance(other, _FakeDevice) and other.type == self.type
+
+
+class _FakeTensor:
+    """Minimal stand-in for a torch.Tensor, enough for _svd_torch's chain of
+    .float().to(device=...) calls and the final .cpu().numpy().
+    """
+
+    def __init__(self, array: np.ndarray):
+        self._array = np.asarray(array, dtype=np.float64)
+
+    def float(self):
+        return self
+
+    def to(self, device=None):
+        return self
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self._array
+
+
+class _FakeCuda:
+    def __init__(self, available: bool):
+        self._available = available
+
+    def is_available(self):
+        return self._available
+
+
+class _FakeMPS:
+    def __init__(self, available: bool, built: bool):
+        self._available = available
+        self._built = built
+
+    def is_available(self):
+        return self._available
+
+    def is_built(self):
+        return self._built
+
+
+class _FakeBackends:
+    def __init__(self, mps: "_FakeMPS | None"):
+        if mps is not None:
+            self.mps = mps
+
+
+class _FakeLinalg:
+    """Stand-in for torch.linalg, driving _svd_torch's success/failure path."""
+
+    def __init__(self, raise_on_device: str | None = None):
+        # If set, calling svd() on a tensor "placed" on this device raises,
+        # forcing _svd_torch's CPU fallback branch.
+        self._raise_on_device = raise_on_device
+
+    def svd(self, x, full_matrices=False):
+        u, s, vh = np.linalg.svd(x._array, full_matrices=full_matrices)
+        return _FakeTensor(u), _FakeTensor(s), _FakeTensor(vh)
+
+
+class _FakeTorch:
+    """A minimal fake of the torch module, just enough surface area for
+    linalg.py's _select_torch_device, _svd_torch, get_svd_backend, and
+    is_gpu_available -- used to exercise those branches in an environment
+    where real PyTorch is not installed.
+    """
+
+    def __init__(
+        self,
+        cuda_available: bool = False,
+        mps_available: bool = False,
+        mps_built: bool = False,
+        has_mps_attr: bool = True,
+        svd_error: Exception | None = None,
+    ):
+        self.cuda = _FakeCuda(cuda_available)
+        self.backends = _FakeBackends(
+            _FakeMPS(mps_available, mps_built) if has_mps_attr else None
+        )
+        self.linalg = _FakeLinalg()
+        self._svd_error = svd_error
+        self._svd_call_count = 0
+
+    def device(self, type_: str):
+        return _FakeDevice(type_)
+
+    def as_tensor(self, array):
+        return _FakeTensor(array)
+
+
+class _FakeTorchWithSVDFailure(_FakeTorch):
+    """A fake torch whose first SVD call raises, to exercise _svd_torch's
+    except-and-retry-on-CPU fallback branch.
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        outer_self = self
+
+        class _FailOnceLinalg(_FakeLinalg):
+            def svd(self, x, full_matrices=False):
+                outer_self._svd_call_count += 1
+                if outer_self._svd_call_count == 1:
+                    raise RuntimeError("simulated device failure")
+                return super().svd(x, full_matrices=full_matrices)
+
+        self.linalg = _FailOnceLinalg()
 
 
 class TestSafeSVD:
@@ -179,6 +299,16 @@ class TestSafeSVD:
 
         assert np.allclose(S, 1)
 
+    def test_falls_back_to_numpy_without_scipy(self, monkeypatch):
+        """Without scipy, _svd_numpy_scipy uses np.linalg.svd directly."""
+        monkeypatch.setattr(linalg_module, "_HAS_SCIPY", False)
+
+        A = np.random.randn(20, 12)
+        U, S, Vh = safe_svd(A, prefer="numpy")
+
+        reconstructed = U @ np.diag(S) @ Vh
+        assert np.allclose(reconstructed, A, atol=1e-5)
+
 
 class TestAutoBackendSelection:
     """Tests for automatic backend selection based on matrix size."""
@@ -246,6 +376,12 @@ class TestGetSVDBackend:
         backend = get_svd_backend()
         assert backend in ["scipy", "numpy"]
 
+    def test_no_torch_no_scipy_returns_numpy(self, monkeypatch):
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", False)
+        monkeypatch.setattr(linalg_module, "_HAS_SCIPY", False)
+
+        assert get_svd_backend() == "numpy"
+
 
 class TestIsGPUAvailable:
     """Tests for is_gpu_available function."""
@@ -269,6 +405,174 @@ class TestIsGPUAvailable:
     @pytest.mark.skipif(_HAS_TORCH, reason="PyTorch is installed")
     def test_no_torch_no_gpu(self):
         """Test that without torch, GPU is not available."""
+        assert is_gpu_available() is False
+
+
+class TestSelectTorchDeviceWithFakeTorch:
+    """Exercises _select_torch_device's cuda > mps > cpu priority using a
+    fake torch module, since real PyTorch is not installed in this
+    environment and these branches would otherwise be entirely uncovered.
+    """
+
+    def test_prefers_cuda_when_available(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=True, mps_available=True, mps_built=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+
+        device = linalg_module._select_torch_device()
+        assert device.type == "cuda"
+
+    def test_falls_back_to_mps_when_built(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=True, mps_built=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+
+        device = linalg_module._select_torch_device()
+        assert device.type == "mps"
+
+    def test_mps_available_but_not_built_falls_back_to_cpu(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=True, mps_built=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+
+        device = linalg_module._select_torch_device()
+        assert device.type == "cpu"
+
+    def test_no_cuda_no_mps_falls_back_to_cpu(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+
+        device = linalg_module._select_torch_device()
+        assert device.type == "cpu"
+
+    def test_backends_without_mps_attribute_falls_back_to_cpu(self, monkeypatch):
+        """hasattr(torch.backends, "mps") guards platforms without any MPS
+        backend object at all (e.g. older/non-Apple torch builds).
+        """
+        fake = _FakeTorch(cuda_available=False, has_mps_attr=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+
+        device = linalg_module._select_torch_device()
+        assert device.type == "cpu"
+
+
+class TestSVDTorchWithFakeTorch:
+    """Exercises _svd_torch's happy path and CPU-fallback-on-error path
+    using a fake torch module.
+    """
+
+    def test_svd_torch_returns_correct_shapes(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        A = np.random.randn(20, 10)
+        U, S, Vh = linalg_module._svd_torch(A)
+
+        assert U.shape == (20, 10)
+        assert S.shape == (10,)
+        assert Vh.shape == (10, 10)
+
+        reconstructed = U @ np.diag(S) @ Vh
+        assert np.allclose(reconstructed, A, atol=1e-5)
+
+    def test_svd_torch_falls_back_to_cpu_on_runtime_error(self, monkeypatch):
+        """If the selected-device SVD call raises RuntimeError or
+        NotImplementedError (e.g. an unsupported op on that backend),
+        _svd_torch retries on CPU rather than propagating.
+        """
+        fake = _FakeTorchWithSVDFailure(cuda_available=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        A = np.random.randn(15, 8)
+        U, S, Vh = linalg_module._svd_torch(A)
+
+        assert fake._svd_call_count == 2
+        reconstructed = U @ np.diag(S) @ Vh
+        assert np.allclose(reconstructed, A, atol=1e-5)
+
+
+class TestSafeSVDAutoSelectsFakeTorch:
+    """Exercises safe_svd's "auto" branch actually dispatching to the torch
+    path for large matrices, and "torch" explicitly, using a fake torch.
+    """
+
+    def test_auto_uses_torch_for_large_matrix(self, monkeypatch):
+        fake = _FakeTorch()
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        # 400x300 = 120_000 elements, above the 100_000 auto-torch threshold.
+        A = np.random.randn(400, 300)
+        U, S, _Vh = safe_svd(A, prefer="auto")
+
+        assert U.shape == (400, 300)
+        assert S.shape == (300,)
+
+    def test_explicit_torch_preference_dispatches_to_torch(self, monkeypatch):
+        fake = _FakeTorch()
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        A = np.random.randn(10, 6)
+        U, S, Vh = safe_svd(A, prefer="torch")
+
+        reconstructed = U @ np.diag(S) @ Vh
+        assert np.allclose(reconstructed, A, atol=1e-5)
+
+
+class TestGetSVDBackendWithFakeTorch:
+    """Exercises get_svd_backend's torch-present branch."""
+
+    def test_reports_torch_cuda(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert get_svd_backend() == "torch-cuda"
+
+    def test_reports_torch_cpu(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert get_svd_backend() == "torch-cpu"
+
+
+class TestIsGPUAvailableWithFakeTorch:
+    """Exercises is_gpu_available's torch-present branches."""
+
+    def test_cuda_available_returns_true(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert is_gpu_available() is True
+
+    def test_mps_available_and_built_returns_true(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=True, mps_built=True)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert is_gpu_available() is True
+
+    def test_mps_available_but_not_built_returns_false(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=True, mps_built=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert is_gpu_available() is False
+
+    def test_no_cuda_no_mps_returns_false(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, mps_available=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
+        assert is_gpu_available() is False
+
+    def test_backends_without_mps_attribute_returns_false(self, monkeypatch):
+        fake = _FakeTorch(cuda_available=False, has_mps_attr=False)
+        monkeypatch.setattr(linalg_module, "torch", fake, raising=False)
+        monkeypatch.setattr(linalg_module, "_HAS_TORCH", True)
+
         assert is_gpu_available() is False
 
 

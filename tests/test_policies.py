@@ -9,6 +9,7 @@ from qiskit_addon_hgle.policies import (
     PolicyInput,
     PolicyOutput,
 )
+from qiskit_addon_hgle.policies.modifiers import EMASmoothing, StagnationShift
 from qiskit_addon_hgle.scorers import (
     BDSScorer,
     CQSScorer,
@@ -510,3 +511,305 @@ class TestCSSWeightPolicy:
         assert "bds_svd" in output.diagnostics
         assert "bds_parity" in output.diagnostics
         assert "bds_direct" in output.diagnostics
+
+
+class TestEMASmoothing:
+    """Tests for EMASmoothing weight modifier."""
+
+    def test_first_call_returns_weights_unchanged(self):
+        """With no prior state, the first apply() just seeds it and passes
+        the computed weights through untouched.
+        """
+        modifier = EMASmoothing(alpha=0.3)
+        weights = {"svd": 0.5, "parity": 0.3, "direct": 0.2}
+
+        inp = PolicyInput(
+            energies={"svd": -5.0, "parity": -4.9, "direct": -5.1},
+            kappas={"svd": 0.1, "parity": 0.0, "direct": 0.0},
+            iteration=0,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+
+        result = modifier.apply(weights, inp, scores={})
+        assert result == weights
+        assert modifier._prev_weights == weights
+
+    def test_second_call_blends_with_previous(self):
+        """Subsequent calls blend toward the new weights by alpha."""
+        modifier = EMASmoothing(alpha=0.5)
+        inp = PolicyInput(
+            energies={"svd": -5.0, "parity": -4.9},
+            kappas={"svd": 0.1, "parity": 0.0},
+            iteration=1,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+
+        modifier.apply({"svd": 1.0, "parity": 0.0}, inp, scores={})
+        result = modifier.apply({"svd": 0.0, "parity": 1.0}, inp, scores={})
+
+        # alpha=0.5: 0.5*new + 0.5*prev, then renormalized (already sums to 1)
+        assert result["svd"] == pytest.approx(0.5)
+        assert result["parity"] == pytest.approx(0.5)
+        assert sum(result.values()) == pytest.approx(1.0)
+
+    def test_missing_name_falls_back_to_current_weight(self):
+        """A strategy name absent from prior weights (e.g. newly enabled)
+        has no smoothing history, so its own current weight is used as the
+        fallback "previous" value.
+        """
+        modifier = EMASmoothing(alpha=0.5)
+        inp = PolicyInput(
+            energies={"svd": -5.0},
+            kappas={"svd": 0.1},
+            iteration=1,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+
+        modifier.apply({"svd": 1.0}, inp, scores={})
+        result = modifier.apply({"svd": 0.5, "parity": 0.5}, inp, scores={})
+
+        # "parity" had no previous entry, so prev_w falls back to w=0.5,
+        # giving smoothed["parity"] = 0.5*0.5 + 0.5*0.5 = 0.5 before renorm.
+        assert "parity" in result
+        assert sum(result.values()) == pytest.approx(1.0)
+
+    def test_zero_total_skips_normalization(self):
+        """If smoothed weights happen to sum to exactly 0 (all-zero inputs),
+        the normalization step is skipped rather than dividing by zero.
+        """
+        modifier = EMASmoothing(alpha=0.5)
+        inp = PolicyInput(
+            energies={"svd": -5.0},
+            kappas={"svd": 0.1},
+            iteration=1,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+
+        modifier.apply({"svd": 0.0}, inp, scores={})
+        result = modifier.apply({"svd": 0.0}, inp, scores={})
+
+        assert result == {"svd": 0.0}
+
+    def test_reset_clears_history(self):
+        """After reset(), the next apply() behaves like a first call again."""
+        modifier = EMASmoothing(alpha=0.3)
+        inp = PolicyInput(
+            energies={"svd": -5.0},
+            kappas={"svd": 0.1},
+            iteration=0,
+            total_budget=100,
+            best_energy=-6.0,
+        )
+
+        modifier.apply({"svd": 1.0}, inp, scores={})
+        assert modifier._prev_weights is not None
+
+        modifier.reset()
+        assert modifier._prev_weights is None
+
+        weights = {"svd": 0.7, "parity": 0.3}
+        result = modifier.apply(weights, inp, scores={})
+        assert result == weights
+
+
+class TestStagnationShift:
+    """Tests for StagnationShift weight modifier."""
+
+    def _make_input(self, iteration: int, energy: float, ees: float = 0.9) -> PolicyInput:
+        return PolicyInput(
+            energies={"svd": energy, "parity": energy, "direct": energy},
+            kappas={"svd": 0.1, "parity": 0.0, "direct": 0.0},
+            iteration=iteration,
+            total_budget=100,
+            best_energy=energy,
+            extra={"affine_energy": energy},
+        )
+
+    def test_below_min_iterations_returns_weights_unchanged(self):
+        """Before min_iterations, stagnation is never checked."""
+        modifier = StagnationShift(min_iterations=15)
+        weights = {"svd": 0.4, "parity": 0.3, "direct": 0.3}
+
+        for i in range(5):
+            inp = self._make_input(iteration=i, energy=-5.0)
+            result = modifier.apply(weights, inp, scores={"ees": 0.9})
+
+        assert result == weights
+
+    def test_exploitation_phase_low_ees_but_no_stagnation(self):
+        """Once past min_iterations, if energy keeps improving fast enough
+        (EIR above threshold), weights pass through unchanged.
+        """
+        modifier = StagnationShift(min_iterations=3, window_size=5, threshold=0.01)
+        weights = {"svd": 0.4, "parity": 0.3, "direct": 0.3}
+
+        energies = [-1.0, -2.0, -4.0, -8.0, -16.0]
+        result = weights
+        for i, e in enumerate(energies):
+            inp = self._make_input(iteration=i, energy=e, ees=0.1)
+            result = modifier.apply(weights, inp, scores={"ees": 0.1})
+
+        # Energy is improving rapidly (halving each step), well above the
+        # 0.01 EIR threshold, so no exploration shift is applied.
+        assert result == weights
+
+    def test_high_ees_skips_stagnation_check_entirely(self):
+        """ees >= 0.5 means we're still exploring, not exploiting, so the
+        modifier never even computes EIR -- weights pass through.
+        """
+        modifier = StagnationShift(min_iterations=2, window_size=5)
+        weights = {"svd": 0.4, "parity": 0.3, "direct": 0.3}
+
+        result = weights
+        for i in range(5):
+            inp = self._make_input(iteration=i, energy=-5.0, ees=0.9)
+            result = modifier.apply(weights, inp, scores={"ees": 0.9})
+
+        assert result == weights
+
+    def test_stagnation_shifts_toward_exploration_weights(self):
+        """A flat energy history (zero improvement) with low ees triggers
+        the exploration shift, blending weights toward exploration_weights.
+        """
+        modifier = StagnationShift(
+            min_iterations=3,
+            window_size=5,
+            threshold=0.5,
+            adaptation_rate=1.0,
+            exploration_weights={"svd": 0.7, "parity": 0.2, "direct": 0.1},
+        )
+        weights = {"svd": 0.1, "parity": 0.2, "direct": 0.7}
+
+        result = weights
+        for i in range(6):
+            # Flat energy -> EIR == 0, well below threshold=0.5.
+            inp = self._make_input(iteration=i, energy=-5.0, ees=0.1)
+            result = modifier.apply(weights, inp, scores={"ees": 0.1})
+
+        # adaptation_rate=1.0 fully replaces weights with exploration_weights
+        # (then renormalized, but they already sum to 1.0).
+        assert result["svd"] == pytest.approx(0.7)
+        assert result["parity"] == pytest.approx(0.2)
+        assert result["direct"] == pytest.approx(0.1)
+
+    def test_stagnation_blend_respects_partial_adaptation_rate(self):
+        """A partial adaptation_rate blends rather than fully replacing."""
+        modifier = StagnationShift(
+            min_iterations=3,
+            window_size=5,
+            threshold=0.5,
+            adaptation_rate=0.5,
+            exploration_weights={"svd": 1.0, "parity": 0.0, "direct": 0.0},
+        )
+        weights = {"svd": 0.0, "parity": 0.0, "direct": 1.0}
+
+        result = weights
+        for i in range(6):
+            inp = self._make_input(iteration=i, energy=-5.0, ees=0.1)
+            result = modifier.apply(weights, inp, scores={"ees": 0.1})
+
+        # 0.5*0.0 + 0.5*1.0 = 0.5 for svd; 0.5*1.0 + 0.5*0.0 = 0.5 for direct.
+        assert result["svd"] == pytest.approx(0.5)
+        assert result["direct"] == pytest.approx(0.5)
+
+    def test_zero_total_shift_skips_normalization(self):
+        """If the blended result happens to sum to exactly 0 (all-zero
+        weights and exploration_weights), normalization is skipped rather
+        than dividing by zero.
+        """
+        modifier = StagnationShift(
+            min_iterations=3,
+            window_size=5,
+            threshold=0.5,
+            adaptation_rate=1.0,
+            exploration_weights={"svd": 0.0, "parity": 0.0},
+        )
+        weights = {"svd": 0.0, "parity": 0.0}
+
+        result = weights
+        for i in range(6):
+            inp = self._make_input(iteration=i, energy=-5.0, ees=0.1)
+            result = modifier.apply(weights, inp, scores={"ees": 0.1})
+
+        assert result == {"svd": 0.0, "parity": 0.0}
+
+    def test_exploration_weights_default_factory_is_independent_per_instance(self):
+        """Each StagnationShift instance gets its own exploration_weights
+        dict (default_factory), not a shared mutable default.
+        """
+        a = StagnationShift()
+        b = StagnationShift()
+        a.exploration_weights["svd"] = 0.99
+        assert b.exploration_weights["svd"] != 0.99
+
+    def test_energy_falls_back_to_direct_when_no_affine(self):
+        """Without an "affine_energy" key in inp.extra, the modifier falls
+        back to inp.energies["direct"].
+        """
+        modifier = StagnationShift(min_iterations=2, window_size=5, threshold=1e9)
+        weights = {"svd": 0.5, "parity": 0.5}
+
+        for i in range(4):
+            inp = PolicyInput(
+                energies={"svd": -5.0, "direct": -5.0},
+                kappas={"svd": 0.1, "direct": 0.0},
+                iteration=i,
+                total_budget=100,
+                best_energy=-5.0,
+            )
+            # threshold is huge, so EIR (however small) is always "stagnating",
+            # exercising the direct-energy fallback without raising.
+            modifier.apply(weights, inp, scores={"ees": 0.1})
+
+        assert len(modifier._energy_history) == 4
+        assert all(e == -5.0 for e in modifier._energy_history)
+
+    def test_compute_eir_with_single_history_entry_returns_one(self):
+        """Fewer than 2 history entries means EIR is undefined; the method
+        returns 1.0 (treated as "improving fast", i.e. not stagnating).
+        """
+        modifier = StagnationShift()
+        assert modifier._compute_eir() == 1.0
+
+        modifier._energy_history = [-5.0]
+        assert modifier._compute_eir() == 1.0
+
+    def test_compute_eir_window_size_one_returns_one(self):
+        """A window_size of 1 truncates ``recent`` down to a single entry
+        even when the full history has >= 2, hitting the same "undefined"
+        fallback as too-short history.
+        """
+        modifier = StagnationShift(window_size=1)
+        modifier._energy_history = [-10.0, -5.0, -1.0]
+        assert modifier._compute_eir() == 1.0
+
+    def test_compute_eir_near_zero_energy_uses_absolute_difference(self):
+        """When |e_old| is ~0, EIR falls back to the raw difference instead
+        of dividing by a near-zero denominator.
+        """
+        modifier = StagnationShift(window_size=5)
+        modifier._energy_history = [0.0, -0.5, -1.0]
+
+        eir = modifier._compute_eir()
+        assert eir == pytest.approx(0.0 - (-1.0))
+
+    def test_compute_eir_normal_case(self):
+        """Normal relative improvement: (e_old - e_new) / |e_old|."""
+        modifier = StagnationShift(window_size=5)
+        modifier._energy_history = [-10.0, -8.0, -5.0]
+
+        eir = modifier._compute_eir()
+        assert eir == pytest.approx((-10.0 - -5.0) / abs(-10.0))
+
+    def test_reset_clears_energy_history(self):
+        modifier = StagnationShift(min_iterations=2)
+        inp = self._make_input(iteration=0, energy=-5.0)
+        modifier.apply({"svd": 1.0}, inp, scores={"ees": 0.1})
+        assert len(modifier._energy_history) == 1
+
+        modifier.reset()
+        assert modifier._energy_history == []
