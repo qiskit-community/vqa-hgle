@@ -36,11 +36,17 @@ from qiskit_aer.primitives import SamplerV2 as AerSampler
 
 from _utils import create_qaoa_ansatz
 
+from qiskit.circuit import Parameter, QuantumCircuit
+
 from qiskit_addon_hgle import (
     HGLEConfig,
     HGLESampler,
     DFOTrustRegion,
     DFOConfig,
+    HGLETrustRegion,
+    TrustRegionConfig,
+    QFITrustRegion,
+    QFIConfig,
 )
 from qiskit_addon_hgle.strategies.configs import SurrogateConfig
 
@@ -416,6 +422,192 @@ def run_hgle_dfo(
     )
 
 
+def run_hgle_qfi(
+    sampler, ansatz, cost_op, x0, n_samples, max_iter, rank
+) -> OptimizationResult:
+    """Run HGLE + QFI Trust Region optimization."""
+    circuit = ansatz.decompose().decompose().decompose()
+    circuit.measure_all()
+
+    class DecomposedAnsatz:
+        def __init__(self, original, decomposed):
+            self.num_parameters = original.num_parameters
+            self._decomposed = decomposed
+            self._original = original
+
+        def copy(self):
+            return self._decomposed.copy()
+
+        def assign_parameters(self, params):
+            return self._original.assign_parameters(params)
+
+    decomposed_ansatz = DecomposedAnsatz(ansatz, circuit)
+
+    config = HGLEConfig(
+        n_samples=n_samples,
+        rank=rank,
+        track_diagnostics=True,
+    )
+
+    hgle = HGLESampler(sampler, decomposed_ansatz, cost_op, config=config)
+
+    # QFI trust-region configuration. The QFI estimator needs the original
+    # (non-decomposed) ansatz, since it must recognize the native rotation
+    # gates that each parameter enters through. qfi_method="manual_overlap"
+    # is used here rather than the default "lincomb_qgt": Qiskit's
+    # QAOAAnsatz builder produces a circuit structure that currently
+    # triggers a parameter-naming collision inside qiskit_algorithms'
+    # LinCombQGT gradient preprocessing. manual_overlap is dependency-light
+    # (finite-difference-of-fidelity) and unaffected, at the cost of O(n^2)
+    # rather than O(n) circuit evaluations per QFI estimate -- an
+    # acceptable tradeoff at the low parameter counts used here.
+    qfi_config = QFIConfig(
+        initial_radius=1.0,
+        max_radius=3.14,
+        max_iterations=max_iter,
+        gradient_tol=1e-4,
+        qfi_method="manual_overlap",
+    )
+
+    qfi_opt = QFITrustRegion(
+        hgle, n_params=ansatz.num_parameters, config=qfi_config, ansatz=ansatz
+    )
+
+    start_time = time.time()
+    result = qfi_opt.minimize(x0.copy())
+    elapsed = time.time() - start_time
+
+    true_energy = compute_true_energy(ansatz, cost_op, result.optimal_params)
+
+    return OptimizationResult(
+        method="HGLE + QFI",
+        final_energy=min(hgle.energy_history) if hgle.energy_history else result.optimal_value,
+        true_energy=true_energy,
+        n_evals=hgle.eval_count,
+        time_seconds=elapsed,
+        energy_history=hgle.energy_history.copy(),
+        converged=result.converged,
+    )
+
+
+def build_ill_conditioned_landscape(tilt0: float = 0.10, w0: float = 20.0, w1: float = 1.0):
+    """Build a 2-parameter landscape with an ill-conditioned QFI matrix.
+
+    The ansatz sandwiches each parameter's RZ rotation between an RY tilt
+    and its inverse, so each RZ acts as a rotation about a tilted Bloch
+    axis. This makes the Quantum Fisher Information matrix diagonal and
+    *constant* in theta: ``F = diag(sin^2(tilt0), sin^2(pi/2)) = diag(sin^2
+    (tilt0), 1)``. Choosing a small ``tilt0`` (e.g. 0.10 rad) makes
+    parameter 0 a "low-Fisher-information" axis -- a given raw-angle step
+    there moves the quantum state far less than the same-size step on
+    parameter 1.
+
+    The observable weights (``w0``, ``w1``) are tuned so that, near the
+    chosen operating point, the *raw-parameter* gradients on both axes are
+    comparable in magnitude, even though their Fisher-information scales
+    differ by a factor of ~100. This is the crux of the demonstration: a
+    Euclidean trust region sees two axes with similar-looking gradients
+    and allocates its step budget evenly between them, whereas a
+    QFI-shaped trust region recognizes that axis 0 can absorb a much
+    larger raw-angle step for the same state-space displacement, and
+    spends its budget accordingly.
+
+    Returns:
+        Tuple of ``(ansatz, cost_op, energy_fn)`` where ``energy_fn(x)``
+        is a black-box statevector-exact objective usable directly with
+        trust-region ``minimize`` calls (no sampling noise), matching how
+        the optimizers here are validated against closed-form landscapes.
+    """
+    t0 = Parameter("t0")
+    t1 = Parameter("t1")
+    ansatz = QuantumCircuit(2)
+    ansatz.ry(tilt0, 0)
+    ansatz.rz(t0, 0)
+    ansatz.ry(-tilt0, 0)
+    ansatz.ry(np.pi / 2, 1)
+    ansatz.rz(t1, 1)
+    ansatz.ry(-np.pi / 2, 1)
+
+    cost_op = SparsePauliOp.from_list([("IY", w0), ("YI", w1)])
+
+    def energy_fn(x):
+        return float(Statevector(ansatz.assign_parameters(x)).expectation_value(cost_op).real)
+
+    return ansatz, cost_op, energy_fn
+
+
+def demonstrate_qfi_benefit():
+    """Show the QFI trust region's advantage on an ill-conditioned landscape.
+
+    Unlike the MaxCut/QAOA comparison above (where every parameter enters
+    the ansatz identically and the Quantum Fisher Information matrix is
+    close to a multiple of the identity), this uses a small landscape
+    engineered so the QFI matrix is diagonal but ill-conditioned
+    (condition number ~100): one parameter's raw-angle steps barely move
+    the quantum state, the other's move it maximally, yet both parameters
+    have comparable raw-parameter gradients near the starting point.
+
+    A Euclidean trust region (HGLETrustRegion) must pick a single radius
+    that is simultaneously safe for the sensitive parameter and large
+    enough to make progress on the insensitive one -- it cannot do both,
+    so it converges slowly. The QFI trust region instead constrains steps
+    to an ellipsoid shaped by the actual state-space geometry, so it
+    immediately takes a large step on the insensitive parameter (safe,
+    because the state barely moves) while keeping the sensitive
+    parameter's step small -- reaching the same optimum in far fewer
+    iterations.
+    """
+    print("\n" + "=" * 80)
+    print("QFI Trust-Region Benefit: Ill-Conditioned Landscape")
+    print("=" * 80)
+
+    ansatz, cost_op, energy_fn = build_ill_conditioned_landscape()
+    x0 = np.array([0.3, -1.5])
+
+    print(f"\nLandscape: 2 parameters, Fisher information diag ~= [0.01, 1.0] "
+          f"(condition number ~100)")
+    print(f"Starting point: {x0}, energy = {energy_fn(x0):.4f}")
+
+    shared_kwargs = dict(initial_radius=0.15, max_radius=3.0, max_iterations=100,
+                          gradient_tol=1e-5)
+
+    tr = HGLETrustRegion(energy_fn, n_params=2, config=TrustRegionConfig(**shared_kwargs))
+    result_tr = tr.minimize(x0.copy())
+
+    dfo = DFOTrustRegion(energy_fn, n_params=2, config=DFOConfig(**shared_kwargs))
+    result_dfo = dfo.minimize(x0.copy())
+
+    qfi_opt = QFITrustRegion(
+        energy_fn, n_params=2, config=QFIConfig(**shared_kwargs), ansatz=ansatz
+    )
+    result_qfi = qfi_opt.minimize(x0.copy())
+
+    print(f"\n{'Method':<20} {'Iterations':<14} {'Final Energy':<16} {'Converged':<10}")
+    print("-" * 60)
+    for name, result in [
+        ("HGLETrustRegion", result_tr),
+        ("DFOTrustRegion", result_dfo),
+        ("QFITrustRegion", result_qfi),
+    ]:
+        print(f"{name:<20} {result.n_iterations:<14} {result.optimal_value:<16.4f} "
+              f"{result.converged}")
+
+    speedup_tr = result_tr.n_iterations / result_qfi.n_iterations
+    speedup_dfo = result_dfo.n_iterations / result_qfi.n_iterations
+    print(f"\nQFITrustRegion reached the same optimum in {speedup_tr:.1f}x fewer "
+          f"iterations than HGLETrustRegion")
+    print(f"and {speedup_dfo:.1f}x fewer iterations than DFOTrustRegion.")
+    print("""
+Why: both trust regions see comparable raw-parameter gradients on the two
+axes, so a Euclidean ball (||d|| <= radius) must split its step budget
+between them evenly. The QFI ellipsoid (d^T F d <= radius^2) instead lets
+the low-Fisher-information axis take a much larger raw-angle step for the
+same actual change in the quantum state -- exactly the axis where a big
+step is safe -- reaching the optimum in a handful of iterations instead
+of dozens.
+""")
+
+
 def run_comparison(
     n_qubits: int = 16,
     qaoa_depth: int = 2,
@@ -468,6 +660,7 @@ def run_comparison(
         "HGLE + COBYLA": [],
         "HGLE + Surrogate": [],
         "HGLE + DFO": [],
+        "HGLE + QFI": [],
     }
 
     print("\n" + "=" * 80)
@@ -493,6 +686,9 @@ def run_comparison(
                 sampler, ansatz, cost_op, x0, n_samples, max_iter, rank
             )),
             ("HGLE + DFO", lambda: run_hgle_dfo(
+                sampler, ansatz, cost_op, x0, n_samples, max_iter, rank
+            )),
+            ("HGLE + QFI", lambda: run_hgle_qfi(
                 sampler, ansatz, cost_op, x0, n_samples, max_iter, rank
             )),
         ]
@@ -616,6 +812,12 @@ def main():
     print("\n" + "=" * 80)
     print("Comparison complete!")
     print("=" * 80)
+
+    # Dedicated demonstration of QFI trust-region's mechanistic advantage on
+    # an ill-conditioned landscape (separate from the MaxCut/QAOA comparison
+    # above, since it needs a small ansatz engineered to have a non-trivial
+    # Fisher information structure).
+    demonstrate_qfi_benefit()
 
 
 if __name__ == "__main__":

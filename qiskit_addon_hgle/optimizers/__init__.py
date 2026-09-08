@@ -6,6 +6,7 @@ suitable for HGLE-based optimization.
 
 from .crvg import CRVGParams, CRVGResult, crvg_tr
 from .dfo import DFOParams, DFOResult, dfo_tr, quad_frob, trust_sub
+from .qfi import QFIParams, QFIResult, qfi_tr
 
 __all__ = [
     "DFOParams",
@@ -16,4 +17,7 @@ __all__ = [
     "CRVGParams",
     "CRVGResult",
     "crvg_tr",
+    "QFIParams",
+    "QFIResult",
+    "qfi_tr",
 ]

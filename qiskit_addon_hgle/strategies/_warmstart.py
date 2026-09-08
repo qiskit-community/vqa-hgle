@@ -65,6 +65,28 @@ class _WarmstartHandler(StrategyHandler[WarmstartConfig]):
         self._cache: CachedSamples | None = None
         self._n_reuses: int = 0
 
+    def on_prepare(self, ctx: EvaluationContext) -> EvaluationContext:
+        """Decide, before circuit execution, whether to reuse cached samples.
+
+        `HGLESampler._evaluate_with_pipeline` reads `should_reuse` off the
+        context dict returned by `prepare_evaluation` (built from `ctx.extra`
+        *before* the circuit runs) to decide whether to call
+        `merge_warmstart_samples` after collecting fresh samples. That flag
+        must therefore be set here, in `on_prepare` -- setting it only in
+        `on_samples_collected` (as this handler used to) has no effect, since
+        that hook runs after the merge decision has already been read.
+
+        Args:
+            ctx: Context with the params about to be evaluated.
+
+        Returns:
+            Context with `should_reuse` set in `extra`.
+        """
+        ctx.extra["should_reuse"] = self._cache is not None and self.should_reuse(
+            ctx.transformed_params, ctx.tau
+        )
+        return ctx
+
     def on_samples_collected(self, ctx: EvaluationContext) -> EvaluationContext:
         """Merge fresh samples with cached samples if available.
 

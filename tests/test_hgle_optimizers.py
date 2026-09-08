@@ -520,6 +520,85 @@ class TestCRVGOptimizerDispatch:
         assert calls["count"] == 1
 
 
+class TestQFIOptimizerDispatch:
+    """Tests for optimizer="qfi-trust-region" end-to-end via HGLE.compute_minimum_eigenvalue."""
+
+    def test_qfi_trust_region_runs_end_to_end(self, simple_setup):
+        """Test that optimizer="qfi-trust-region" produces a valid HGLEResult."""
+        from qiskit_addon_hgle import QFIConfig
+
+        sampler, ansatz, cost_op = simple_setup
+
+        hgle = HGLE(
+            sampler, ansatz,
+            optimizer="qfi-trust-region",
+            qfi_config=QFIConfig(max_iterations=10),
+            initial_point=np.array([0.3, 0.5]),
+        )
+        result = hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert result is not None
+        assert result.eigenvalue is not None
+        assert len(result.optimal_point) == ansatz.num_parameters
+
+    def test_qfi_trust_region_case_insensitive(self, simple_setup):
+        """Test that the optimizer string match is case-insensitive."""
+        sampler, ansatz, cost_op = simple_setup
+
+        hgle = HGLE(
+            sampler, ansatz,
+            optimizer="QFI-Trust-Region",
+            initial_point=np.array([0.3, 0.5]),
+        )
+        assert hgle._optimizer == "qfi-trust-region"
+
+    def test_qfi_trust_region_default_config_used_when_not_specified(self, simple_setup):
+        """Test that QFI runs with default config when qfi_config is omitted."""
+        sampler, ansatz, cost_op = simple_setup
+
+        hgle = HGLE(
+            sampler, ansatz,
+            optimizer="qfi-trust-region",
+            initial_point=np.array([0.3, 0.5]),
+        )
+        result = hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert result is not None
+        assert result.eigenvalue is not None
+
+    def test_qfi_uses_qfi_trust_region(self, simple_setup, monkeypatch):
+        """Test that the 'qfi-trust-region' dispatch path actually invokes QFITrustRegion."""
+        import qiskit_addon_hgle.hgle as hgle_module
+
+        sampler, ansatz, cost_op = simple_setup
+        calls = {"count": 0}
+        original_minimize = hgle_module.QFITrustRegion.minimize
+
+        def spy_minimize(self, x0, **kwargs):
+            calls["count"] += 1
+            return original_minimize(self, x0, **kwargs)
+
+        monkeypatch.setattr(hgle_module.QFITrustRegion, "minimize", spy_minimize)
+
+        hgle = HGLE(
+            sampler, ansatz,
+            optimizer="qfi-trust-region",
+            initial_point=np.array([0.3, 0.5]),
+        )
+        hgle.compute_minimum_eigenvalue(cost_op)
+
+        assert calls["count"] == 1
+
+    def test_unknown_optimizer_error_lists_qfi_trust_region(self, simple_setup):
+        """The ValueError for an unknown optimizer string should mention
+        'qfi-trust-region' among the supported optimizer names.
+        """
+        sampler, ansatz, _ = simple_setup
+
+        with pytest.raises(ValueError, match="qfi-trust-region"):
+            HGLE(sampler, ansatz, optimizer="not-a-real-optimizer")
+
+
 class TestIntegration:
     """Integration tests comparing optimizer results."""
 

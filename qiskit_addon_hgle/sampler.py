@@ -222,7 +222,16 @@ class HGLESampler:
             ]
             self._is_higher_order = True
 
-        self._circuit = ansatz.copy()
+        # Fully decompose before storing: an unbound QAOAAnsatz (and similar
+        # circuit-library ansatze) holds its structure as opaque/composite
+        # instructions (e.g. PauliEvolution blocks) that most sampler
+        # primitives -- including StatevectorSampler -- simulate through a
+        # slow generic fallback path rather than unrolling first, the same
+        # pathology fixed for exact QFI simulation in qfi.py. Decomposing
+        # once here, at construction time, means every later self._sampler.run
+        # call operates on a plain-gate circuit regardless of which sampler
+        # the caller supplies.
+        self._circuit = ansatz.decompose(reps=5)
         if not self._circuit.cregs:
             self._circuit.measure_all()
 

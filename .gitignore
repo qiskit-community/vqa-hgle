@@ -52,3 +52,7 @@ Thumbs.db
 
 # Build artifacts
 *.whl
+
+# Generated experiment results (regenerable from experiments/ scripts)
+results/
+experiments/*/results/

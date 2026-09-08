@@ -1,0 +1,314 @@
+# Representative HGLE Performance Analysis
+
+Comprehensive empirical comparison of HGLE and its variants against a plain
+sample-mean QAOA baseline, covering solution quality (approximation ratio),
+wall-clock time, convergence behavior, and circuit-evaluation counts, plus
+dedicated noise-robustness and shots-sensitivity sub-experiments. Designed to
+run within a hard 3-hour compute budget on the `representative_experimentations`
+branch.
+
+**Current results cover MaxCut only.** The 24-qubit MaxCut instances turned
+out to run 10-50x slower than the historical estimates below (500-600s per
+method rather than seconds), which consumed most of the main-sweep budget on
+a single instance size; the 24-qubit point was dropped (`--max_qubits 20`)
+and MIS coverage was deferred to a follow-up run to keep the MaxCut analysis
+complete and within budget. `run_mis_sweep.py` and the MIS half of
+`noise_robustness.py` are implemented and dry-run-verified but have not yet
+been run at full scale - see "Extending" below to pick this up.
+
+## What is compared
+
+Ten methods, all built on the same `MaxCutSystem`/`MISSystem` Hamiltonian
+construction (`qiskit_addon_hgle.systems`) so all ten see an identical cost
+landscape per instance:
+
+1. **VanillaQAOA** - plain sample-mean cost estimator, no HGLE, COBYLA optimizer.
+2. **HGLE-SVD** - `LeverageCompression` (SVD-based rank truncation), COBYLA.
+3. **HGLE-ParityBasis** - `ParityBasisCompression(rank_mode="exact")` (exact
+   Walsh-Hadamard basis, kappa_r = 0), COBYLA.
+4. **HGLE-AdaptiveRank** - `AdaptiveRankCompression` (VC-informed rank
+   selection via binary search on a kappa threshold, instead of a fixed
+   rank fraction), COBYLA.
+5. **HGLE-Direct** - `DirectCompression` (zero-compression, full-fidelity
+   sample-mean estimator with count-proportional weights), COBYLA. Expected
+   to closely resemble VanillaQAOA's AR/eval statistics, since it uses the
+   same information at full rank; the results confirm this.
+6. **HGLE-Cached** - `CachedCompression` (SVD-caching wrapper that reuses a
+   cached decomposition when the feature matrix changes little between
+   evaluations), COBYLA. Expected to closely resemble HGLE-SVD's AR/eval
+   statistics with only a timing difference; the results confirm this.
+7. **HGLE-MultiFidelity** - `AdaptiveMultiFidelityCompression`, blending
+   SVD/parity/direct estimators across the optimization trajectory, COBYLA.
+8. **AdaptiveHGLE** - Layer 3 self-tuning wrapper, selects its compression
+   regime from HES diagnostics, COBYLA.
+9. **HGLE-MultiFidelity+TrustRegion** - the multi-fidelity strategy paired
+   with `HGLETrustRegion` instead of COBYLA, isolating optimizer effects
+   from compression-strategy effects.
+10. **HGLE+QFI-TrustRegion** - `LeverageCompression` paired with
+    `QFITrustRegion` (`qfi_method="manual_overlap"`, `check_axis_model=True`)
+    instead of COBYLA. **See "QFI trust-region robustness verdict" below —
+    this method is structurally inapplicable to QAOA and every run is
+    flagged accordingly, not a normal head-to-head competitor.**
+
+Methods 4-6 cover the remaining standalone `CompressionStrategy`
+implementations in `qiskit_addon_hgle/strategies/` not otherwise exercised by
+methods 2, 3, 7. The composable config-driven features in that same package
+(`WarmstartConfig`, `LayerCollapseConfig`, `SurrogateConfig`,
+`AdaptiveShotsConfig`) are not included here, since they layer onto a base
+strategy rather than acting as alternatives to one.
+
+## Problem instances
+
+Loaded from the sibling `QAOA-Parameter-Setting` repository
+(`instances/{erdos_renyi,random_regular}/000_{n}nodes_*.json`). Two graph
+families per size (Erdos-Renyi ~30% density, random 3-regular), at
+n_qubits in {10, 12, 16, 20, 24} - the smallest available instance size in
+that dataset is 10 nodes, not 8 (an initial data-availability correction
+from the original plan). QAOA depth p=3 throughout.
+
+MaxCut approximation ratio is computed against the exact optimal cut from
+`QAOA-Parameter-Setting/data/minmax_cuts/`. MIS has no equivalent
+precomputed reference: optimal set size is brute-forced by exhaustive
+enumeration for n_qubits <= 20, and for n_qubits > 20 (currently just the
+24-qubit point) is taken as the best value found across all six methods on
+that instance, since exhaustive enumeration is intractable there.
+
+Circuits run on `AerSimulator(method="statevector")` for n_qubits <= 20 and
+`matrix_product_state` (max bond dimension 64) above that, matching the
+existing `run_dimacs_graph.py` convention.
+
+## Noise-robustness sub-experiment
+
+A separate, smaller experiment (`noise_robustness.py`) fixes one 10-qubit
+MaxCut instance (and, when `--problems` includes `mis`, one 10-qubit MIS
+instance, both Erdos-Renyi), and runs four methods (VanillaQAOA, HGLE-SVD,
+HGLE-MultiFidelity, AdaptiveHGLE) under three noise conditions. The results
+in `results/` were generated with `--problems maxcut` for this pass.
+
+- **ideal** - no noise model.
+- **light** - depolarizing error, p=0.001 (1-qubit gates), p=0.01 (2-qubit gates).
+- **moderate** - depolarizing error, p=0.005 / p=0.03, plus 2% readout error.
+
+This is genuinely new infrastructure for the repository: no other script
+builds an Aer `NoiseModel`. Reports approximation ratio and tail
+energy-estimate variance (variance of the last 10 optimizer evaluations)
+per method per noise level, to show which methods degrade gracefully.
+
+The instance size was corrected down from an initially planned 16 qubits to
+10: a moderate-noise (depolarizing + readout) statevector simulation at 16
+qubits took ~39s per method per noise level even at `maxiter=5`, which would
+have blown well past this sub-experiment's time budget. At 10 qubits the
+full 4-method x 3-level x 2-problem sweep (24 runs) completes in well under
+a minute.
+
+## Shots-sensitivity sub-experiment
+
+`shots_sensitivity.py` fixes one 12-qubit Erdos-Renyi MaxCut instance and
+sweeps the per-evaluation shot count in {256, 512, 1024, 2048, 4096} for
+three representative methods (VanillaQAOA, HGLE-SVD, AdaptiveHGLE),
+reporting best/mean AR and tail energy-estimate variance per shot count.
+This isolates how much of each method's noise floor comes from finite
+sampling (shot noise) as opposed to hardware/simulated gate noise, which the
+noise-robustness experiment above holds at a fixed 1024 shots. Cheap by
+design (15 runs total, well under a minute), so it fits inside the report
+buffer rather than needing its own dedicated time slice.
+
+## QFI trust-region robustness verdict
+
+**Question asked: is HGLE+QFI (`QFITrustRegion`) a robust optimizer for VQA
+parameter optimization?** Answer, backed by the data below: **not for QAOA —
+it is structurally inapplicable, not merely worse.** This is a negative
+result, not a tuning problem.
+
+**Mechanism.** `QFITrustRegion` fits a per-axis model
+`C_j(theta_j) = A_j + B_j*cos(theta_j) + D_j*sin(theta_j)` from three probe
+evaluations at `(0, +shift, -shift)`, and uses the fitted first-harmonic
+coefficient `D_j` as the gradient along that axis. Standard QAOA circuits
+enter each parameter through a harmonic that has **zero first-harmonic
+content**: the mixer angle `beta` appears as one `RX(2*beta)` per qubit
+(pure 4th harmonic), and the cost angle `gamma` is shared across multiple
+`RZZ(gamma)` gates (pure 2nd harmonic). The symmetric `+-shift` probe cannot
+tell this apart from a converged point — `f(x+shift) == f(x-shift)` exactly,
+to floating-point precision (verified to `atol=1e-12` in
+`tests/test_qfi_trust_region.py::TestQAOAAxisModelMismatch`) — so the fitted
+gradient `D_j` is exactly zero on every axis, at every point, for every QAOA
+instance. Without detection, the optimizer silently reports `n_iterations=0,
+converged=True` starting from whatever random point it was given: a false
+convergence, not a real (if poor) one. `axis_shift` tuning cannot fix this;
+it is a harmonic-order mismatch between the ansatz and the probe, not a
+step-size issue.
+
+**Fix implemented.** `QFIConfig(check_axis_model=True)` (the setting this
+benchmark now always uses for this method) adds a fourth, asymmetric probe
+at iteration 1 and raises `qiskit_addon_hgle.AxisModelMismatchError` the
+moment the fitted model fails to reproduce it, instead of returning a
+misleading result. Confirmed to *not* false-positive on a genuine VQE-style
+ansatz (one native rotation gate per parameter) in the same test file.
+
+**Empirical confirmation, this session.** `common.py`'s `HGLE+QFI-TrustRegion`
+branch runs with `check_axis_model=True`, catches the error, and records
+`axis_model_mismatch=True` on `BenchmarkResult` rather than fabricating an
+AR/eval-count number:
+
+- Moderate maxcut sweep (`run_maxcut_sweep.py --max_qubits 16`, all 10
+  methods, both graph families, n in {10, 12, 16}): **6/6 (100%)** of the
+  `HGLE+QFI-TrustRegion` runs flagged `axis_model_mismatch=True`.
+- Seed-robustness check (`seed_robustness.py`, 5 seeds x 2 twelve-qubit
+  instances, comparing against VanillaQAOA and HGLE-SVD as a control):
+  **10/10 (100%)** of `HGLE+QFI-TrustRegion` runs flagged, vs. `0/10` for
+  either control method — confirming the mismatch is a deterministic
+  property of the QAOA ansatz structure, not a function of the random
+  initialization, seed, instance size, or graph topology. (Reported AR for
+  the flagged runs reflects the untouched random `x0`, not an optimized
+  point, and should not be read as a solution-quality result.)
+- Combined: **16/16 QAOA runs across every configuration tested** hit the
+  mismatch. No n=20/24 maxcut points, MIS sweep, or noise/shots re-runs were
+  needed to strengthen this conclusion — the failure mode is deterministic
+  given the ansatz, not sample-size or noise dependent, so further scale
+  would add runtime without adding evidence.
+
+**Bottom line (detection).** `QFITrustRegion`'s exact-sinusoid per-axis
+model is a good fit for VQE-style ansätze where each parameter enters
+through exactly one native single-qubit rotation (first-harmonic content
+by construction), but it is the wrong model class for QAOA's
+shared-parameter, higher-harmonic gate structure. The detection mechanism
+added this session (a) prevents the optimizer from silently reporting
+false convergence, and (b) lets this benchmark (and any other HGLE+QFI
+caller) tell the two failure modes apart: "QFI ran and did/didn't help"
+versus "QFI's model doesn't apply here at all." For QAOA specifically, the
+honest answer to "is it robust" is that robustness isn't the right
+question — applicability comes first, and it fails that check on every
+instance, seed, and size tested.
+
+**Follow-up (a real fix, not just detection).** A subsequent pass made
+`QFITrustRegion` actually *usable* on QAOA rather than only able to detect
+that it can't be used: `QFIParams.harmonic_aware=True` /
+`QFIConfig.harmonic_aware=True` replaces the fixed 3-probe per-axis
+sinusoid fit with an adaptive truncated Fourier-series fit
+(`fit_axis_model_adaptive` in
+`qiskit_addon_hgle/optimizers/qfi/axis_model.py`) that doubles the fitted
+harmonic order per axis, starting from 1, until the gradient estimate
+stops changing — using trigonometric interpolation (an exact fit of
+`2*H+1` equally-spaced probes, solved as a square linear system, not a
+least-squares approximation), so the result is exact once `H` reaches the
+axis's true harmonic bandwidth. Verified against finite-difference
+reference gradients on real QAOA instances: relative error reaches
+floating-point precision once `H` covers the true bandwidth, and cheap
+axes (e.g. QAOA's mixer angle, pure 4th harmonic) converge and stop
+growing `H` well before expensive axes (shared cost angles on
+higher-degree graphs, observed needing `H` up to 16-24) do — see
+`tests/test_qfi_trust_region.py::TestHarmonicAwareQAOACompatibility`.
+
+A cheaper *truncated* fit at a small fixed `H` (e.g. `H=1..4`) was tried
+first and rejected: it is not merely imprecise but actively unreliable,
+because sampling at only `2H+1` points aliases any true harmonic content
+above `H` onto the fitted low-order coefficients (a direct consequence of
+the sampling theorem), and the resulting gradient's sign was observed to
+flip non-monotonically as `H` increased rather than converging smoothly.
+
+**The cost is real and is the main reason this is opt-in.** Because the
+required harmonic order scales with graph degree and circuit depth with
+no cheap closed-form bound, `harmonic_max` must be set conservatively
+high (this session used 16-24). At `H=20`, a single axis costs
+`2*20+1 = 41` circuit evaluations to fit — for a depth-3 QAOA instance
+(6 parameters), that is ~246 evaluations per outer trust-region
+iteration, versus COBYLA's typical 1-3 evaluations per iteration: roughly
+an 80-250x multiplier in per-iteration circuit-evaluation cost. This
+benchmark's `HGLE+QFI-TrustRegion` method still runs with
+`check_axis_model=True` (detection only, `harmonic_aware=False`) rather
+than the harmonic-aware fit, so its reported AR/eval-count numbers
+continue to reflect the `axis_model_mismatch=True` flag documented above,
+not a head-to-head result for the fixed optimizer — enabling
+`harmonic_aware=True` here would need its own dedicated
+wall-clock-vs-AR comparison against COBYLA before being folded into the
+main sweep, since the fix's mathematical correctness does not by itself
+establish that paying 80-250x more evaluations per iteration is worth it
+for this benchmark's instances.
+
+## Files
+
+- `common.py` - shared infrastructure: instance loading, the ten method
+  runners, AR computation, solution sampling, time-budget tracking.
+- `run_maxcut_sweep.py` - runs all ten methods across all MaxCut instances.
+- `run_mis_sweep.py` - same for MIS, including the brute-force/best-found
+  optimal-size fallback logic.
+- `noise_robustness.py` - the noise sub-experiment described above (fixed
+  4-method list, does not include HGLE+QFI-TrustRegion).
+- `shots_sensitivity.py` - the shots sub-experiment described above (fixed
+  3-method list, does not include HGLE+QFI-TrustRegion).
+- `seed_robustness.py` - seed/restart-robustness check: VanillaQAOA,
+  HGLE-SVD, and HGLE+QFI-TrustRegion across 5 seeds on 2 twelve-qubit
+  instances, used above to confirm the axis-model mismatch is
+  seed-independent.
+- `analyze_results.py` - consolidates the JSON outputs into
+  `scaling_table.csv`, `noise_table.csv`, `shots_table.csv`, `seed_table.csv`,
+  and PNG figures (AR vs qubits, time vs qubits log-scale, evals vs qubits,
+  AR degradation vs noise level, AR/variance vs shots). Scaling-table rows
+  carry an `axis_model_mismatch` column; a summary line flags how many rows
+  are affected.
+- `results/` - timestamped JSON outputs plus the generated tables/figures.
+
+## Running
+
+```bash
+cd experiments/representative_experimentations
+
+# MaxCut sweep (budget ~70 min)
+uv run python run_maxcut_sweep.py --time_budget 4200
+
+# MIS sweep (budget ~70 min)
+uv run python run_mis_sweep.py --time_budget 4200
+
+# Noise robustness (10-qubit instances, typically completes in well under a minute)
+uv run python noise_robustness.py --time_budget 900
+
+# Shots sensitivity (12-qubit instance, typically completes in well under a minute)
+uv run python shots_sensitivity.py --time_budget 600
+
+# Consolidate into tables and figures
+uv run python analyze_results.py
+```
+
+Each sweep script accepts `--max_qubits N` to cap instance size and
+`--skip_methods A B C` to omit specific methods - both useful for a quick
+smoke test before committing to a full run, e.g.:
+
+```bash
+uv run python run_maxcut_sweep.py --max_qubits 10 --maxiter 5
+```
+
+`--time_budget` is a wall-clock cutoff in seconds: once exhausted, remaining
+runs are skipped (not errored) and whatever completed is still saved.
+
+## Budget rationale
+
+Historical wall-clock data from prior runs on this branch (`results/*.json`
+under `integrations/qaoa_training_pipeline/benchmark/`, COBYLA maxiter=100,
+depth p=3, AerSampler statevector) showed HGLE+COBYLA running 3-10x faster
+per instance than either VanillaQAOA or HGLE+TrustRegion at every measured
+size (10-21 qubits), with the gap widening as n_qubits grows. That asymmetry
+is the basis for the 180-minute allocation: 70 min MaxCut + 70 min MIS + a
+combined noise/shots buffer of roughly 15-25 min (both sub-experiments were
+scaled down to 10-12 qubit instances after dry-run timing showed the
+originally planned 16-qubit, higher-maxiter noise sweep alone would have
+taken over an hour under moderate noise), with the remainder as slack for
+report generation. `HGLE-MultiFidelity+TrustRegion` and the 24-qubit
+instance point are the first candidates to drop from the main sweeps if a
+run goes over budget (`--skip_methods`/`--max_qubits` on a re-run, or a
+tighter `--time_budget` on the original invocation).
+
+## Extending
+
+To add a method, add a new branch to `run_method()` in `common.py` and
+append its name to `METHOD_NAMES`; both sweep scripts pick it up
+automatically. To add an instance size, add it to `INSTANCE_SIZES` in
+`common.py` provided a matching file exists under
+`QAOA-Parameter-Setting/instances/{graph_type}/`.
+
+To pick up the deferred MIS coverage: `uv run python run_mis_sweep.py
+--max_qubits 20 --time_budget <seconds> --output_dir results` (matching the
+same 20-qubit cap used for MaxCut), then `uv run python noise_robustness.py
+--problems mis --output_dir results`, then re-run `analyze_results.py` to
+fold MIS rows into `scaling_table.csv`/`noise_table.csv` and generate the
+`_mis` PNG variants. If 24-qubit MIS instances turn out equally slow, budget
+for it as its own sub-3-hour session rather than combining with MaxCut.

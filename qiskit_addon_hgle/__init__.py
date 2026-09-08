@@ -114,6 +114,8 @@ from .transpilation import (
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 from .dfo_trust_region import DFOConfig, DFOTrustRegion
 from .crvg_trust_region import CRVGConfig, CRVGTrustRegion, crvg_minimize
+from .qfi_trust_region import AxisModelMismatchError, QFIConfig, QFITrustRegion
+from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
 __all__ = [
     # Linear Algebra Utilities (GPU-accelerated SVD)
@@ -168,6 +170,12 @@ __all__ = [
     "CRVGTrustRegion",
     "CRVGConfig",
     "crvg_minimize",
+    # QFI Trust-Region Optimizer
+    "QFITrustRegion",
+    "QFIConfig",
+    "AxisModelMismatchError",
+    "qfi_lincomb_qgt",
+    "qfi_manual_overlap",
     # Compression Strategies
     "CompressionStrategy",
     "LeverageCompression",
