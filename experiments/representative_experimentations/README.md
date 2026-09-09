@@ -225,6 +225,71 @@ main sweep, since the fix's mathematical correctness does not by itself
 establish that paying 80-250x more evaluations per iteration is worth it
 for this benchmark's instances.
 
+## QFITrustRegion on MIS with a native-gate VQE ansatz
+
+The QAOA-based `HGLE+QFI-TrustRegion` method above is structurally
+inapplicable to `QFITrustRegion` (see the verdict above) — running it on MIS
+would just reproduce the same `axis_model_mismatch=True` flag on every
+instance, adding no information. `qfi_mis_vqe_eval.py` instead asks the
+question the QAOA method can't: **does `QFITrustRegion` help on MIS at all,
+paired with an ansatz its axis model actually fits?**
+
+**Setup.** A one-`RY`-per-qubit ansatz (no entanglement, no shared
+parameters — the exact model class the per-axis sinusoid fit is designed
+for) optimizes the same `MISSystem` Z/ZZ Hamiltonian used by
+`run_mis_sweep.py`, via `HGLESampler(config=HGLEConfig(rank_fraction=1.0),
+strategy=DirectCompression())` — no lossy compression, to isolate the
+optimizer comparison from the separate compression-strategy question above.
+Two arms: `QFITrustRegion` (`qfi_method="manual_overlap"`, no
+`check_axis_model` — see below) and `COBYLA` (`scipy.optimize.minimize`,
+`maxiter=100`), both against the identical ansatz/Hamiltonian/sampler
+configuration. 6 instances (`erdos_renyi`/`random_regular`, n in
+{10, 12, 16}) x 5 seeds x 2 methods = 60 runs, brute-forced true MIS size as
+the AR reference.
+
+`check_axis_model=True` is deliberately **not** used on these runs, unlike
+the QAOA method above: spot-checking it on this exact ansatz produced a
+false positive (`AxisModelMismatchError` with small residuals, 0.001-0.05,
+on every axis) driven by `HGLESampler`'s sampling/reconstruction noise, not
+by any real higher-harmonic structure — confirmed by running the identical
+check against an exact statevector objective (no `HGLESampler`), where it
+passes cleanly with zero residual. `qfi_mis_vqe_eval.py::validate_axis_model`
+runs that clean exact-objective check once at start-up instead, to confirm
+ansatz compatibility without the noise false-positive. The check's fixed
+tolerance simply assumes a noiseless objective; it is not designed to
+tolerate shot noise on top of a genuinely-compatible ansatz.
+
+**Result (60/60 runs completed, 0 mismatches — as expected, since this
+ansatz is the model class the axis fit is designed for):**
+
+| Instance | COBYLA best AR | QFITrustRegion best AR | QFITrustRegion evals |
+|---|---|---|---|
+| erdos_renyi n=10 | 95.0% ± 10.0% | **100.0% ± 0.0%** | 476 ± 28 |
+| erdos_renyi n=12 | **86.7% ± 12.5%** | 93.3% ± 8.2% | 561 ± 25 |
+| erdos_renyi n=16 | **91.4% ± 7.0%** | 85.7% ± 9.0% | 734 ± 32 |
+| random_regular n=10 | 90.0% ± 12.2% | 90.0% ± 12.2% | 442 ± 13 |
+| random_regular n=12 | 96.0% ± 8.0% | **100.0% ± 0.0%** | 566 ± 20 |
+| random_regular n=16 | 85.7% ± 0.0% | 85.7% ± 0.0% | 753 ± 48 |
+
+(COBYLA uses a fixed 100 evals throughout — `maxiter=100` with 1 eval/iter.)
+
+Aggregated across all 30 seed-instance combinations: `QFITrustRegion`
+reaches the true brute-forced MIS optimum on **17/30** runs vs. COBYLA's
+**15/30**; mean best-AR 92.5% (QFITrustRegion) vs. 90.8% (COBYLA); mean
+eval count 589 (QFITrustRegion) vs. 100 (COBYLA) — **a ~5.9x cost
+multiplier**.
+
+**Honest read.** This is a small, real edge for `QFITrustRegion`, not a
+one-sided win — it outright wins on 2/6 instances, ties on 2/6, and *loses*
+on 2/6 (both `erdos_renyi`, n=12 and n=16), while costing roughly 6x more
+circuit evaluations everywhere. Unlike the QAOA case, this is a genuine
+"ran and mostly, modestly helped" result rather than a structural
+inapplicability — but the margin is not large enough, and the cost
+multiplier large enough, that `QFITrustRegion` should be treated as a
+default choice over COBYLA for VQE-style MIS: it's a candidate worth trying
+when eval budget isn't the binding constraint, not a clear replacement.
+Raw results: `results/qfi_mis_vqe_eval_20260909_195914.json`.
+
 ## Files
 
 - `common.py` - shared infrastructure: instance loading, the ten method
@@ -240,6 +305,10 @@ for this benchmark's instances.
   HGLE-SVD, and HGLE+QFI-TrustRegion across 5 seeds on 2 twelve-qubit
   instances, used above to confirm the axis-model mismatch is
   seed-independent.
+- `qfi_mis_vqe_eval.py` - standalone MIS evaluation pairing
+  `QFITrustRegion` with a native-gate VQE ansatz instead of QAOA (see
+  "QFITrustRegion on MIS with a native-gate VQE ansatz" above); does not
+  go through `common.py::run_method()`'s QAOA-only ansatz construction.
 - `analyze_results.py` - consolidates the JSON outputs into
   `scaling_table.csv`, `noise_table.csv`, `shots_table.csv`, `seed_table.csv`,
   and PNG figures (AR vs qubits, time vs qubits log-scale, evals vs qubits,
