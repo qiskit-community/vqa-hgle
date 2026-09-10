@@ -15,6 +15,7 @@ from .axis_model import (
     fit_axis_model_adaptive,
     fit_axis_model_harmonic,
 )
+from .gp_surrogate import GPSurrogate, warm_start_points
 from .qfi_tr import AxisModelMismatchError, QFIParams, QFIResult, qfi_tr, solve_qfi_subproblem
 
 __all__ = [
@@ -23,6 +24,8 @@ __all__ = [
     "fit_axis_model",
     "fit_axis_model_adaptive",
     "fit_axis_model_harmonic",
+    "GPSurrogate",
+    "warm_start_points",
     "AxisModelMismatchError",
     "QFIParams",
     "QFIResult",

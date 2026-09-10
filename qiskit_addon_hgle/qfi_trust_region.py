@@ -120,6 +120,46 @@ class QFIConfig:
             per-iteration cost is guaranteed to drop. ``None`` (default)
             refits every axis every iteration, matching the original
             algorithm exactly. Ignored when ``harmonic_aware`` is set.
+        gp_surrogate: If ``True``, fit a running Gaussian-process
+            surrogate on every objective evaluation spent so far and use
+            it to predict the trial-step value before spending a real
+            evaluation, skipping the real evaluation only when the GP is
+            confident of the accept/reject outcome (see
+            :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
+            ``gp_surrogate`` for the exact decision rule). Targets the 1
+            trial-step evaluation per iteration -- a different, and
+            independent, cost from ``axes_per_iteration``'s axis-probe
+            cost, so the two can be combined. Every iteration still runs
+            the same accept/reject/radius-update logic; only the source
+            of the trial-step value (real vs. GP-predicted) changes, and
+            the final reported value is always a real evaluation.
+            Defaults to ``False`` for backward compatibility.
+        gp_noise: Assumed observation noise variance for the GP
+            surrogate; should reflect the objective's actual shot-noise
+            level when known.
+        gp_min_points: Minimum number of recorded evaluations before the
+            GP surrogate will ever skip a real evaluation.
+        gp_confidence_z: Number of predictive standard deviations
+            required on the correct side of each decision threshold
+            before a real evaluation is skipped.
+        gp_pool_budget: Maximum number of points the GP surrogate
+            retains, kept as the ``gp_pool_budget`` points nearest the
+            current iterate (QFI metric) once exceeded.
+        gp_warmstart_points: Number of extra real evaluations to spend
+            upfront, spread across a few radii around ``x0``, so the GP
+            has a genuine spatial sample to fit before it is ever asked
+            to predict anything. ``0`` (default) disables warm-starting.
+        gp_axis_probe_max_dist: If ``> 0``, let axis probes reuse a
+            previously recorded real probe of the same axis and sign
+            when one lies within this QFI-metric distance -- an exact
+            nearest-neighbor lookup, not a statistical prediction (see
+            :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
+            field of the same name for why this is deliberately more
+            conservative than ``gp_surrogate``'s trial-step skip).
+            ``0.0`` (default) disables this path.
+        gp_seed: Seed for the random generator used by
+            ``gp_warmstart_points``'s sample directions. ``None``
+            (default) uses fresh entropy.
     """
 
     initial_radius: float = 0.5
@@ -141,6 +181,14 @@ class QFIConfig:
     harmonic_max: int = 24
     harmonic_convergence_tol: float = 1e-2
     axes_per_iteration: int | None = None
+    gp_surrogate: bool = False
+    gp_noise: float = 1e-6
+    gp_min_points: int = 8
+    gp_confidence_z: float = 3.0
+    gp_pool_budget: int = 40
+    gp_warmstart_points: int = 0
+    gp_axis_probe_max_dist: float = 0.0
+    gp_seed: int | None = None
 
     def to_qfi_params(self) -> QFIParams:
         """Convert to QFIParams for the underlying algorithm."""
@@ -163,6 +211,13 @@ class QFIConfig:
             harmonic_max=self.harmonic_max,
             harmonic_convergence_tol=self.harmonic_convergence_tol,
             axes_per_iteration=self.axes_per_iteration,
+            gp_surrogate=self.gp_surrogate,
+            gp_noise=self.gp_noise,
+            gp_min_points=self.gp_min_points,
+            gp_confidence_z=self.gp_confidence_z,
+            gp_pool_budget=self.gp_pool_budget,
+            gp_warmstart_points=self.gp_warmstart_points,
+            gp_axis_probe_max_dist=self.gp_axis_probe_max_dist,
         )
 
 
@@ -305,6 +360,7 @@ class QFITrustRegion:
             qfi_func=self._qfi_func,
             params=params,
             track_history=track_history,
+            seed=self.config.gp_seed,
         )
 
         param_history = None

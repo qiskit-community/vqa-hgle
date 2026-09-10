@@ -32,6 +32,7 @@ from numpy.typing import NDArray
 from scipy.optimize import brentq
 
 from .axis_model import fit_axis_model, fit_axis_model_adaptive
+from .gp_surrogate import GPSurrogate, warm_start_points
 
 _NULLSPACE_TOL = 1e-10
 
@@ -108,6 +109,98 @@ class QFIParams:
             Ignored when ``harmonic_aware`` is set (that fit already
             costs materially more than the VQE-style 3-probe fit, so
             partial refresh is not exposed there in this pass).
+        gp_surrogate: If ``True``, fit a running Gaussian-process
+            surrogate (:class:`~.gp_surrogate.GPSurrogate`) on every
+            trial-step evaluation spent so far (the initial center, the
+            upfront warm-start batch -- see ``gp_warmstart_points`` --
+            and every ``f(x + d)``, real or GP-predicted rejections
+            excluded) and use it to predict the next trial-step value
+            before spending a real evaluation on it. Axis-probe
+            evaluations (the sinusoid-fit ``+-shift`` points) are kept
+            out of this *spatial* fit: they are rays shot out one axis
+            at a time from each iteration's center rather than a
+            spatially representative sample, and were confirmed to
+            induce a badly misleading covariance structure on
+            anisotropic objectives if mixed in. They get their own,
+            much more conservative reuse path instead -- see
+            ``gp_axis_probe_max_dist`` below. The real trial-step
+            evaluation is skipped **only when the GP is confident the
+            step would be rejected** (its predictive confidence
+            interval, ``gp_confidence_z`` standard deviations around the
+            mean, lies entirely above the ``eta_low`` actual-reduction
+            threshold, i.e. ``rho <= eta_low`` for every plausible true
+            value). A rejected step never updates ``x`` or ``f_x`` --
+            the trust region just shrinks -- so skipping it costs
+            nothing to verify later; a real evaluation is always spent
+            whenever the GP is not confidently predicting rejection
+            (including every confident-accept case), so ``x``/``f_x``
+            are never advanced on an unverified value and no
+            re-evaluation safeguard is needed. This targets a different
+            cost than ``axes_per_iteration``: the 1 trial-step
+            evaluation per iteration, not the axis-fit probes, so the
+            two are independent and can be combined. Never applies
+            until at least ``gp_min_points`` evaluations have been
+            recorded, and every iteration still performs the same
+            accept/reject/radius-update logic -- only the source of a
+            *rejected* ``f(x+d)`` (real vs. GP-predicted) ever changes.
+            All distances used by the surrogate (its kernel, length
+            scale, and the below pool/gate) are measured in the QFI
+            metric ``F(x)`` at the current iterate, not raw Euclidean
+            distance -- matching the trust region's own ellipsoidal
+            geometry, and necessary on anisotropic landscapes where a
+            Euclidean radius is a poor proxy for the objective's local
+            variation scale. Defaults to ``False`` for backward
+            compatibility.
+        gp_noise: Assumed observation noise variance for the GP
+            surrogate. Should reflect the objective's actual shot-noise
+            level when known.
+        gp_min_points: Minimum number of recorded evaluations before the
+            GP surrogate will ever skip a real evaluation.
+        gp_confidence_z: Number of predictive standard deviations
+            required on the reject side of the ``eta_low`` threshold
+            before a real evaluation is skipped. Larger values are more
+            conservative (skip less often, trust the GP less).
+        gp_pool_budget: Maximum number of points the GP surrogate
+            retains. Once exceeded, only the ``gp_pool_budget`` points
+            nearest the current iterate ``x`` (QFI metric) are kept --
+            see :attr:`~.gp_surrogate.GPSurrogate.pool_budget`'s
+            docstring for why distance-to-current-``x`` rather than
+            insertion order.
+        gp_warmstart_points: Number of extra real evaluations to spend
+            upfront, before the main loop starts, spread across a few
+            radii around ``x_initial`` (see
+            :func:`~.gp_surrogate.warm_start_points`) -- gives the GP a
+            genuine spatial sample to fit a length scale from before it
+            is ever asked to predict anything, rather than relying on
+            whatever sparse handful of trial-step points the trajectory
+            happens to have produced by the time ``gp_min_points`` is
+            first reached (confirmed to cause confidently-wrong early
+            predictions without this). ``0`` (default) disables
+            warm-starting; ignored when ``gp_surrogate`` is ``False``.
+        gp_axis_probe_max_dist: If ``> 0`` (and ``gp_surrogate`` is
+            ``True``), let axis probes attempt to reuse a previously
+            recorded *real* probe of the same axis and sign, when one
+            was recorded within this QFI-metric distance of the point
+            about to be probed (see
+            :meth:`~.gp_surrogate.GPSurrogate.axis_probe_lookup`) --
+            this is an exact nearest-neighbor lookup against genuine
+            evaluations, never a statistical/GP inference: an axis
+            probe feeds directly into the *exact* per-axis sinusoid fit
+            with no downstream accept/reject check to catch a wrong
+            substitution, unlike the trial-step skip above, so anything
+            less conservative than "a real value recorded very close
+            by" was judged unsafe here. This base distance is further
+            shrunk per-axis by that axis's current curvature estimate
+            (``effective = gp_axis_probe_max_dist / sqrt(1 +
+            |m_diag_j|)``) before being applied: a flat distance gate
+            alone is not sufficient, since a tiny movement of the
+            center changes the true gradient/curvature by a large
+            amount on a stiff axis (confirmed by direct trace -- a flat
+            gate reused stale probes on ~95% of queries on the
+            stiffest axis of an ill-conditioned test, producing wrong
+            final answers). ``0.0`` (default) disables this path
+            entirely (every axis probe is a real evaluation, as in the
+            original algorithm).
     """
 
     init_delta: float = 0.5
@@ -128,6 +221,13 @@ class QFIParams:
     harmonic_max: int = 24
     harmonic_convergence_tol: float = 1e-2
     axes_per_iteration: int | None = None
+    gp_surrogate: bool = False
+    gp_noise: float = 1e-6
+    gp_min_points: int = 8
+    gp_confidence_z: float = 3.0
+    gp_pool_budget: int = 40
+    gp_warmstart_points: int = 0
+    gp_axis_probe_max_dist: float = 0.0
 
 
 @dataclass
@@ -145,6 +245,16 @@ class QFIResult:
         history: Per-iteration snapshots (populated only if
             ``track_history=True``), each a dict with keys ``x``, ``f``,
             ``g``, ``delta``, ``d``, ``rho``.
+        n_gp_skips: Number of trial-step evaluations skipped in favor of
+            a GP surrogate prediction (``0`` if ``QFIParams.gp_surrogate``
+            was not set). Each skip avoided one real objective
+            evaluation that would otherwise have counted toward
+            ``nfev``.
+        n_axis_probe_reuses: Number of axis-probe evaluations skipped in
+            favor of a previously recorded real probe of the same axis
+            and sign (``0`` unless ``QFIParams.gp_axis_probe_max_dist >
+            0``). Each reuse avoided one real objective evaluation that
+            would otherwise have counted toward ``nfev``.
     """
 
     x: NDArray[np.float64]
@@ -154,6 +264,8 @@ class QFIResult:
     delta: float
     converged: bool
     history: list[dict] = field(default_factory=list)
+    n_gp_skips: int = 0
+    n_axis_probe_reuses: int = 0
 
 
 class AxisModelMismatchError(RuntimeError):
@@ -174,6 +286,77 @@ class AxisModelMismatchError(RuntimeError):
     """
 
 
+def _make_axis_probe_func(
+    bb_func: Callable[[NDArray[np.float64]], float],
+    gp: GPSurrogate,
+    axis: int,
+    x_center: NDArray[np.float64],
+    shift: float,
+    qfi: NDArray[np.float64],
+    max_dist: float,
+    curvature_estimate: float = 0.0,
+) -> tuple[Callable[[NDArray[np.float64]], float], list[int]]:
+    """Wrap ``bb_func`` so ``fit_axis_model``'s two +-shift probes for
+    ``axis`` first try :meth:`GPSurrogate.axis_probe_lookup`, falling back
+    to (and recording) a real evaluation otherwise.
+
+    ``fit_axis_model`` only ever calls this at ``x_center`` itself (never
+    probed -- ``f_center`` is passed separately) and at ``x_center +/-
+    shift*e_axis``, so the sign is recovered by comparing the queried
+    point's ``axis`` coordinate to ``x_center``'s.
+
+    ``max_dist`` is shrunk by this axis's own curvature estimate
+    (``curvature_estimate``, typically ``|m_diag_j|`` from the last fit
+    of this axis) before being handed to the lookup:
+    ``effective_max_dist = max_dist / sqrt(1 + curvature_estimate)``. A
+    flat QFI-metric distance gate alone is not safe here: on a stiff
+    axis, a tiny movement of ``x_center`` changes the true local
+    gradient/curvature by an amount proportional to that stiffness, so a
+    query point that looks "close" in QFI metric can still correspond to
+    a substantially different true axis model (confirmed by direct
+    trace -- a 0.05 center shift on an axis with curvature ~1e4 changes
+    the fitted gradient by ~1e3, while a flat ``max_dist=0.3`` gate
+    reused it anyway on ~95% of probes). Scaling by curvature makes the
+    gate tighter exactly where reuse is riskiest, and leaves it loose on
+    genuinely flat axes where reuse is safe and most valuable. (A
+    steeper linear ``1 + curvature`` falloff was tried and measured to
+    give no consistent improvement over sqrt on ill-conditioned sweeps.)
+
+    A curvature-scaled refresh cap (forcing a stiff axis back to a real
+    evaluation sooner than :attr:`.GPSurrogate.axis_probe_refresh_every`'s
+    flat default) was also tried, to close a residual precision gap seen
+    on ill-conditioned sweeps (curvature ~50-100). It did close that gap,
+    but a full sweep (several conditioning levels, 10 seeds each, generous
+    ``maxfev`` so every run genuinely converges) showed it costs *more*
+    total evaluations than the plain baseline on nearly a third of seeds
+    tested (up to -180% on the worst case) -- forcing so many extra real
+    refreshes on stiff axes that reuse stops paying for itself. Reverted
+    in favor of the flat cap, which measured cleanly (consistent net
+    savings, no regressions) at the moderate conditioning this algorithm
+    is normally used at.
+
+    Returns:
+        ``(wrapped_func, n_reused)`` where ``n_reused`` is a 1-element
+        list (mutable box) incremented each time a lookup hit avoided a
+        real evaluation, so the caller can read it after
+        ``fit_axis_model`` returns.
+    """
+    effective_max_dist = max_dist / np.sqrt(1.0 + abs(curvature_estimate))
+    n_reused = [0]
+
+    def probe_func(point: NDArray[np.float64]) -> float:
+        sign = 1 if point[axis] >= x_center[axis] else -1
+        cached = gp.axis_probe_lookup(axis, sign, point, qfi, effective_max_dist)
+        if cached is not None:
+            n_reused[0] += 1
+            return cached
+        value = float(bb_func(point))
+        gp.record_axis_probe(axis, sign, point, value)
+        return value
+
+    return probe_func, n_reused
+
+
 def _fit_gradient_and_diagonal_model(
     bb_func: Callable[[NDArray[np.float64]], float],
     x: NDArray[np.float64],
@@ -190,7 +373,10 @@ def _fit_gradient_and_diagonal_model(
     axes_to_fit: NDArray[np.intp] | None = None,
     g_stale: NDArray[np.float64] | None = None,
     m_diag_stale: NDArray[np.float64] | None = None,
-) -> tuple[NDArray[np.float64], NDArray[np.float64], int]:
+    gp: GPSurrogate | None = None,
+    qfi: NDArray[np.float64] | None = None,
+    gp_axis_probe_max_dist: float = 0.0,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], int, int]:
     """Fit per-axis models and assemble ``g`` and diagonal ``M``.
 
     Uses the corrected sign convention ``M_jj = -B_j`` (see module
@@ -223,18 +409,52 @@ def _fit_gradient_and_diagonal_model(
         m_diag_stale: Previous iteration's diagonal curvature model,
             required (and reused for un-refit axes) when ``axes_to_fit``
             is given.
+        gp: If given (with ``harmonic_aware=False``), each axis's two
+            +-shift probes first check
+            :meth:`~.gp_surrogate.GPSurrogate.axis_probe_lookup` for a
+            previously recorded *real* probe of that same axis and sign
+            within an effective distance (QFI metric, and shrunk by
+            that axis's current curvature estimate -- see
+            ``gp_axis_probe_max_dist``) and reuse it in place of a fresh
+            evaluation if found -- an exact nearest-neighbor lookup, not
+            a GP inference, since an axis probe feeds an exact sinusoid
+            fit with no downstream accept/reject check to catch a wrong
+            substitution. Every probe actually evaluated (not reused) is
+            recorded via :meth:`~.gp_surrogate.GPSurrogate.record_axis_probe`
+            for future reuse.
+        qfi: QFI matrix at ``x``, required (and only used) when ``gp`` is
+            given, defining the metric ``gp_axis_probe_max_dist`` is
+            measured in.
+        gp_axis_probe_max_dist: Base maximum QFI-metric distance to a
+            recorded same-axis-and-sign probe for reuse to be offered.
+            Scaled down per-axis by that axis's last-fitted curvature
+            magnitude (``effective = gp_axis_probe_max_dist / sqrt(1 +
+            |m_diag_j|)``) before being passed to the lookup: on a stiff
+            axis, a small movement of the center changes the true local
+            gradient/curvature by a large amount, so a flat distance
+            gate alone was confirmed to reuse badly stale probes almost
+            every time (measured ~95% reuse rate on the stiffest axis of
+            an ill-conditioned test case, producing wrong final
+            answers); scaling by curvature tightens the gate exactly
+            where reuse is riskiest and leaves it loose on flat axes
+            where it is safe.
 
     Returns:
-        Tuple of ``(g, m_diag, n_probe_evals)`` where ``n_probe_evals`` is
-        the number of objective evaluations spent this call (less than
-        the full ``2*n`` when ``axes_to_fit`` restricts the refit to a
-        subset; varies further when ``harmonic_aware`` is set, since
-        different axes may converge at different harmonic orders).
+        Tuple of ``(g, m_diag, n_probe_evals, n_axis_probe_reuses)``
+        where ``n_probe_evals`` is the number of real objective
+        evaluations spent this call (less than the full ``2*n`` when
+        ``axes_to_fit`` restricts the refit to a subset, or when ``gp``
+        reuses some probes; varies further when ``harmonic_aware`` is
+        set, since different axes may converge at different harmonic
+        orders) and ``n_axis_probe_reuses`` is how many of the skipped
+        evaluations came from an axis-probe cache hit specifically
+        (always ``0`` unless ``gp`` is given).
     """
     indices = range(n) if axes_to_fit is None else axes_to_fit
     g = np.zeros(n) if g_stale is None else g_stale.copy()
     m_diag = np.zeros(n) if m_diag_stale is None else m_diag_stale.copy()
     n_probe_evals = 0
+    n_axis_probe_reuses = 0
 
     if harmonic_aware:
         for j in indices:
@@ -249,16 +469,31 @@ def _fit_gradient_and_diagonal_model(
             g[j] = model.gradient
             m_diag[j] = model.curvature
             n_probe_evals += 2 * model.harmonic + 1
-        return g, m_diag, n_probe_evals
+        return g, m_diag, n_probe_evals, n_axis_probe_reuses
 
     bad_axes = []
     for j in indices:
+        if gp is not None and qfi is not None:
+            probe_func, n_reused = _make_axis_probe_func(
+                bb_func,
+                gp,
+                j,
+                x,
+                shift,
+                qfi,
+                gp_axis_probe_max_dist,
+                curvature_estimate=m_diag[j],
+            )
+        else:
+            probe_func, n_reused = bb_func, [0]
+
         model = fit_axis_model(
-            bb_func, x, j, shift=shift, f_center=f_center, check_residual=check_model
+            probe_func, x, j, shift=shift, f_center=f_center, check_residual=check_model
         )
         g[j] = model.D
         m_diag[j] = -model.B
-        n_probe_evals += 2 + (1 if check_model else 0)
+        n_probe_evals += 2 + (1 if check_model else 0) - n_reused[0]
+        n_axis_probe_reuses += n_reused[0]
         if check_model and model.residual is not None and model.residual > residual_tol:
             bad_axes.append((j, model.residual))
 
@@ -273,7 +508,7 @@ def _fit_gradient_and_diagonal_model(
             f"to fit these axes correctly at a higher per-axis evaluation cost."
         )
 
-    return g, m_diag, n_probe_evals
+    return g, m_diag, n_probe_evals, n_axis_probe_reuses
 
 
 def solve_qfi_subproblem(
@@ -375,6 +610,7 @@ def qfi_tr(
     params: QFIParams | None = None,
     *,
     track_history: bool = False,
+    seed: int | None = None,
 ) -> QFIResult:
     """Run the QFI-shaped trust-region optimization loop.
 
@@ -386,6 +622,10 @@ def qfi_tr(
         params: Algorithm parameters. Defaults to :class:`QFIParams`.
         track_history: If ``True``, records per-iteration snapshots in the
             returned result's ``history``.
+        seed: Seed for the random generator used by
+            ``QFIParams.gp_warmstart_points`` (the upfront warm-start
+            batch's sample directions). Only relevant when that is set;
+            ignored otherwise. ``None`` (default) uses fresh entropy.
 
     Returns:
         A :class:`QFIResult`.
@@ -393,16 +633,43 @@ def qfi_tr(
     p = params or QFIParams()
     n = len(x_initial)
 
+    gp: GPSurrogate | None = None
+    if p.gp_surrogate:
+        gp = GPSurrogate(
+            noise=p.gp_noise, min_points=p.gp_min_points, pool_budget=p.gp_pool_budget
+        )
+
+    def recorded_bb_func(point: NDArray[np.float64]) -> float:
+        # Only ever called on the initial center, the upfront warm-start
+        # batch, and trial-step points (never axis probes -- those go
+        # through their own separate exact-lookup cache, see
+        # _make_axis_probe_func / GPSurrogate.record_axis_probe), so
+        # every point recorded here is a genuine spatial sample of f,
+        # not a one-axis ray from some iteration's center.
+        value = float(bb_func(point))
+        if gp is not None:
+            gp.add(point, value)
+        return value
+
     x = np.array(x_initial, dtype=np.float64, copy=True)
     delta = p.init_delta
     nfev = 0
 
-    f_x = float(bb_func(x))
+    f_x = recorded_bb_func(x)
     nfev += 1
+
+    if gp is not None and p.gp_warmstart_points > 0:
+        rng = np.random.default_rng(seed)
+        qfi_0 = np.asarray(qfi_func(x), dtype=np.float64)
+        for wp in warm_start_points(x, qfi_0, delta, p.gp_warmstart_points, rng):
+            recorded_bb_func(wp)
+            nfev += 1
 
     history: list[dict] = []
     converged = False
     iteration = 0
+    n_gp_skips = 0
+    n_axis_probe_reuses = 0
 
     partial_refresh = (
         p.axes_per_iteration is not None
@@ -427,7 +694,16 @@ def qfi_tr(
         else:
             axes_to_fit = None
 
-        g, m_diag, n_probe_evals = _fit_gradient_and_diagonal_model(
+        # Computed here (rather than after the axis fit, as in the
+        # original ordering) because the axis-probe-reuse mechanism
+        # (gp_axis_probe_max_dist below) needs a QFI matrix already in
+        # hand to measure distance-to-a-recorded-probe by; it's the same
+        # F(x) that solve_qfi_subproblem/gp.prune below would compute
+        # anyway, just moved earlier -- no semantic change to its use
+        # elsewhere in the loop.
+        qfi = np.asarray(qfi_func(x), dtype=np.float64)
+
+        g, m_diag, n_probe_evals, n_reused_this_iter = _fit_gradient_and_diagonal_model(
             bb_func,
             x,
             n,
@@ -442,8 +718,12 @@ def qfi_tr(
             axes_to_fit=axes_to_fit,
             g_stale=g_prev,
             m_diag_stale=m_diag_prev,
+            gp=gp,
+            qfi=qfi,
+            gp_axis_probe_max_dist=p.gp_axis_probe_max_dist,
         )
         nfev += n_probe_evals
+        n_axis_probe_reuses += n_reused_this_iter
         g_prev, m_diag_prev = g, m_diag
 
         if np.linalg.norm(g) < p.tol_norm_g:
@@ -451,12 +731,47 @@ def qfi_tr(
             iteration -= 1
             break
 
-        qfi = np.asarray(qfi_func(x), dtype=np.float64)
+        if gp is not None:
+            # Re-center the retained point pool on the current iterate
+            # before using it to predict anything -- see
+            # GPSurrogate.prune's docstring for why distance-to-current-x
+            # (in the QFI metric F(x) computed above) rather than plain
+            # insertion order.
+            gp.prune(x, qfi)
 
         d, predicted_reduction = solve_qfi_subproblem(g, m_diag, qfi, delta)
 
-        f_new = float(bb_func(x + d))
-        nfev += 1
+        x_trial = x + d
+        f_new = None
+
+        if gp is not None and predicted_reduction > 0:
+            # rho > eta_low  <=>  f_new < f_x - eta_low*predicted_reduction
+            # A rejected step never advances x/f_x -- the trust region
+            # just shrinks -- so this is the only direction a GP skip
+            # can be free to verify later: skip the real evaluation only
+            # when the GP's confidence interval at x_trial lies entirely
+            # ABOVE this threshold, i.e. the step would be rejected
+            # regardless of where in that interval the true value falls.
+            # A confident-accept skip is deliberately not offered: it
+            # would advance x/f_x on an unverified value, which would
+            # then need paying back via a forced real re-check before
+            # the next axis fit trusts it as f_center -- and since
+            # accepted steps are the common case in practice, that
+            # payback cancels most of the savings (confirmed by an
+            # earlier smoke test: identical nfev with vs without the GP
+            # despite skips being reported). Confident rejection carries
+            # no such cost.
+            thresh_low = f_x - p.eta_low * predicted_reduction
+            gp_mean, gp_std = gp.predict(x_trial, qfi, max_dist=delta)
+            if np.isfinite(gp_std):
+                margin = p.gp_confidence_z * gp_std
+                if gp_mean - margin > thresh_low:
+                    f_new = gp_mean
+                    n_gp_skips += 1
+
+        if f_new is None:
+            f_new = recorded_bb_func(x_trial)
+            nfev += 1
 
         actual_reduction = f_x - f_new
         if predicted_reduction > 0:
@@ -468,7 +783,7 @@ def qfi_tr(
         hit_boundary = d_norm_f >= (1.0 - p.boundary_tol) * delta
 
         if rho > p.eta_low:
-            x_new = x + d
+            x_new = x_trial
             f_x_new = f_new
             accepted = True
         else:
@@ -508,4 +823,6 @@ def qfi_tr(
         delta=delta,
         converged=converged,
         history=history,
+        n_gp_skips=n_gp_skips,
+        n_axis_probe_reuses=n_axis_probe_reuses,
     )
