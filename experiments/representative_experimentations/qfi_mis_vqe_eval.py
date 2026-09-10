@@ -32,6 +32,14 @@ MISSystem.is_independent_set/set_size), approximation ratio against the
 brute-forced true MIS size, and circuit-evaluation count -- mirroring
 seed_robustness.py's mean+/-std-across-seeds convention rather than a
 single-seed anecdote.
+
+A third method arm, "HGLE+QFI-TrustRegion+GP (VQE)", additionally turns on
+QFIConfig's gp_surrogate axis-probe reuse (warm-start + exact
+nearest-neighbor lookup, see this session's qfi_gp_axis_probe_reuse memory)
+to validate that feature's synthetic-quadratic-measured savings generalize
+to a real, noisy MIS Hamiltonian evaluated through HGLESampler. Uses the
+same x0/seed/backend as the plain QFI-TrustRegion arm so any evaluation
+delta reflects the GP feature alone, not seed noise.
 """
 
 from __future__ import annotations
@@ -75,6 +83,13 @@ COBYLA_MAXITER = 100
 # iterations via QFIConfig.axes_per_iteration -- see README for the
 # measured effect of this trade on this same instance set.
 AXES_PER_ITERATION_FRACTION: float | None = None
+# GP-surrogate axis-probe reuse settings for the "+GP" method arm -- see
+# QFIConfig's gp_* fields and this session's memory (qfi_gp_axis_probe_reuse)
+# for the synthetic-quadratic validation this repeats on a real Hamiltonian.
+GP_MIN_POINTS = 8
+GP_POOL_BUDGET = 40
+GP_WARMSTART_POINTS = 0
+GP_AXIS_PROBE_MAX_DIST = 0.3
 
 
 def build_vqe_ansatz(n_qubits: int) -> QuantumCircuit:
@@ -136,7 +151,11 @@ def run_instance(
         x0 = rng.uniform(-np.pi, np.pi, n_qubits)
         backend = AerSimulator(method="statevector")
 
-        for method in ["HGLE+QFI-TrustRegion (VQE)", "COBYLA (VQE)"]:
+        for method in [
+            "HGLE+QFI-TrustRegion (VQE)",
+            "HGLE+QFI-TrustRegion+GP (VQE)",
+            "COBYLA (VQE)",
+        ]:
             t0 = time.time()
             sampler = AerSampler.from_backend(backend, default_shots=SHOTS, seed=seed)
             hgle_sampler = HGLESampler(
@@ -146,16 +165,23 @@ def run_instance(
             )
             axis_model_mismatch = False
 
-            if method == "HGLE+QFI-TrustRegion (VQE)":
+            if method in ("HGLE+QFI-TrustRegion (VQE)", "HGLE+QFI-TrustRegion+GP (VQE)"):
                 axes_per_iteration = (
                     max(1, round(n_qubits * AXES_PER_ITERATION_FRACTION))
                     if AXES_PER_ITERATION_FRACTION is not None
                     else None
                 )
+                use_gp = method == "HGLE+QFI-TrustRegion+GP (VQE)"
                 qfi_config = QFIConfig(
                     max_iterations=QFI_MAX_ITERATIONS,
                     qfi_method="manual_overlap",
                     axes_per_iteration=axes_per_iteration,
+                    gp_surrogate=use_gp,
+                    gp_min_points=GP_MIN_POINTS,
+                    gp_pool_budget=GP_POOL_BUDGET,
+                    gp_warmstart_points=GP_WARMSTART_POINTS,
+                    gp_axis_probe_max_dist=GP_AXIS_PROBE_MAX_DIST if use_gp else 0.0,
+                    gp_seed=seed if use_gp else None,
                 )
                 qfi_opt = QFITrustRegion(hgle_sampler, n_params=n_qubits, config=qfi_config)
                 try:

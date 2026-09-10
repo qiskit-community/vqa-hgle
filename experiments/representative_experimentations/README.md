@@ -331,6 +331,85 @@ compatibility fix above) — partial refresh is not yet implemented for the
 adaptive Fourier fit, since that fit's per-axis cost structure differs
 enough that the same round-robin scheme doesn't directly apply.
 
+### Cutting the eval-cost multiplier further: GP-surrogate axis-probe reuse
+
+A second, independent eval-cost mitigation targets the same `2*n_params`
+per-iteration axis-refit cost from a different angle: instead of skipping
+axes round-robin (`axes_per_iteration` above), `QFIConfig.gp_surrogate`
+(new, opt-in, default `False`) reuses a previous real axis-probe
+evaluation outright when a new probe would land very close (in the QFI
+metric) to one already recorded for that same axis and sign — an *exact*
+nearest-neighbor lookup against real evaluations, not a statistical GP
+prediction, since an axis probe feeds `axis_model`'s exact sinusoid fit
+with no downstream accept/reject check to catch a wrong substitution. A
+curvature-aware distance gate (tighter reuse radius on stiffer axes) and a
+flat refresh cap (forcing a real evaluation at least every 3 consecutive
+reuses for a given axis/sign, so a stalled trajectory near convergence
+can never lock the model in on stale data forever) keep this safe; see
+`qiskit_addon_hgle/optimizers/qfi/gp_surrogate.py` for the mechanism.
+
+Re-running the same MIS/VQE instance set (3 sizes x 2 graph types x 5
+seeds), this time comparing plain `QFITrustRegion` against
+`QFITrustRegion` with `gp_surrogate=True` added on top (both arms driven
+from the same per-seed sampler draw, so any evaluation delta reflects the
+GP feature alone, not noise):
+
+| Instance | Evals (no GP) | Evals (+GP) | Reduction | AR (no GP) | AR (+GP) | AR mismatch |
+|---|---|---|---|---|---|---|
+| erdos_renyi n=10 | 476 | 243 | 1.96x | 100.0% | 100.0% | 0/5 |
+| erdos_renyi n=12 | 561 | 284 | 1.98x | 93.3% | 93.3% | 0/5 |
+| erdos_renyi n=16 | 734 | 363 | 2.02x | 85.7% | 85.7% | 0/5 |
+| random_regular n=10 | 442 | 218 | 2.03x | 90.0% | 90.0% | 0/5 |
+| random_regular n=12 | 566 | 292 | 1.94x | 100.0% | 100.0% | 0/5 |
+| random_regular n=16 | 753 | 378 | 1.99x | 85.7% | 85.7% | 0/5 |
+
+**Honest read.** This is the cleanest result in this section: every one of
+the 30 seed/instance combinations reproduces the exact same best-AR as the
+no-GP arm (0/30 mismatches), while evals drop by a consistent ~2x on every
+instance (aggregate: 3532 -> 1778, **49.7% fewer evals**, no cherry-picked
+instance carrying the average). This is a larger, more uniform saving than
+the synthetic-quadratic testing this feature was originally validated on
+suggested (where a curvature-scaled refresh-cap tightening was tried to
+close a residual precision gap at high conditioning, found to regress eval
+cost on 12/40 seeds, and reverted in favor of the flat cap shipped here —
+see this repo's development history for that investigation). It combines
+independently with `axes_per_iteration` (both are per-axis-refit
+mitigations acting on different parts of the cost — round-robin skipping
+vs. exact-value reuse within the axes that are refreshed — so nothing
+prevents stacking them, though that combination has not been measured
+here). Reproduce via `qfi_mis_vqe_eval.py`'s third method arm,
+`"HGLE+QFI-TrustRegion+GP (VQE)"`. Raw results:
+`results/qfi_mis_vqe_eval_20260910_143755.json`.
+
+**Does the same saving hold on MaxCut?** `run_maxcut_sweep.py`'s existing
+MaxCut path is QAOA-only (see "QFI trust-region robustness verdict"
+above), so this required a VQE-ansatz MaxCut analog,
+`qfi_maxcut_vqe_eval.py`, mirroring `qfi_mis_vqe_eval.py`'s structure
+exactly (same ansatz, same three method arms, same instance set and
+seeds, `MaxCutSystem` instead of `MISSystem`). Result: yes, the saving
+transfers essentially unchanged —
+
+| Instance | Evals (no GP) | Evals (+GP) | Reduction | AR (no GP) | AR (+GP) | AR mismatch |
+|---|---|---|---|---|---|---|
+| erdos_renyi n=10 | 455 | 223 | 2.04x | 98.5% | 98.5% | 0/5 |
+| erdos_renyi n=12 | 561 | 286 | 1.96x | 97.6% | 97.6% | 0/5 |
+| erdos_renyi n=16 | 720 | 362 | 1.99x | 88.6% | 88.6% | 0/5 |
+| random_regular n=10 | 450 | 219 | 2.05x | 93.8% | 93.8% | 0/5 |
+| random_regular n=12 | 561 | 280 | 2.00x | 100.0% | 100.0% | 0/5 |
+| random_regular n=16 | 753 | 389 | 1.94x | 96.2% | 96.2% | 0/5 |
+
+Aggregate: 3500 -> 1759 evals (**49.7% fewer**, matching MIS's 49.7% to
+within rounding), 0/30 AR mismatches — every seed's best-AR is bit-for-bit
+identical between the plain and `+GP` arms, exactly as on MIS. The GP
+feature's benefit does not appear to be MIS-specific: it comes from the
+mechanism (exact reuse of a nearby real axis probe within a
+curvature-scaled radius) rather than anything particular to MIS's cost
+landscape, and MaxCut's noticeably different Hamiltonian structure (dense
+`ZZ` coupling vs. MIS's penalty-shaped one) did not change the outcome.
+Reproduce via `qfi_maxcut_vqe_eval.py`'s third method arm,
+`"HGLE+QFI-TrustRegion+GP (VQE)"`. Raw results:
+`results/qfi_maxcut_vqe_eval_20260910_152947.json`.
+
 ## Files
 
 - `common.py` - shared infrastructure: instance loading, the ten method
@@ -350,6 +429,13 @@ enough that the same round-robin scheme doesn't directly apply.
   `QFITrustRegion` with a native-gate VQE ansatz instead of QAOA (see
   "QFITrustRegion on MIS with a native-gate VQE ansatz" above); does not
   go through `common.py::run_method()`'s QAOA-only ansatz construction.
+  Three method arms: plain `QFITrustRegion`, `QFITrustRegion` with
+  `gp_surrogate=True` (see "GP-surrogate axis-probe reuse" above), and
+  COBYLA.
+- `qfi_maxcut_vqe_eval.py` - same as `qfi_mis_vqe_eval.py` above, but for
+  MaxCut (`MaxCutSystem` instead of `MISSystem`); confirms the GP-surrogate
+  eval saving measured on MIS transfers to MaxCut essentially unchanged
+  (see "Cutting the eval-cost multiplier further" above).
 - `analyze_results.py` - consolidates the JSON outputs into
   `scaling_table.csv`, `noise_table.csv`, `shots_table.csv`, `seed_table.csv`,
   and PNG figures (AR vs qubits, time vs qubits log-scale, evals vs qubits,
