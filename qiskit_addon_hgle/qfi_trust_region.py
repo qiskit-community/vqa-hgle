@@ -102,6 +102,24 @@ class QFIConfig:
         harmonic_convergence_tol: Relative-change tolerance on the
             gradient estimate between successive harmonic-order doublings
             that signals convergence, for ``harmonic_aware`` fits.
+        axes_per_iteration: If set, refit only this many axes per outer
+            iteration (round-robin over all axes across iterations)
+            instead of all ``n_params`` axes every time, reusing each
+            un-refreshed axis's last-fitted gradient/curvature. Cuts the
+            dominant per-iteration cost from ``2*n_params`` objective
+            evaluations to ``2*axes_per_iteration`` -- e.g.
+            ``axes_per_iteration=n_params // 3`` cuts that cost roughly
+            3x. This is safe by construction: the trust-region's own
+            accept/reject test still evaluates the true objective at
+            every proposed step, so a step built from a stale model that
+            has drifted is simply rejected and the radius shrinks, the
+            same as it would for a fresh but locally inaccurate model --
+            it can cost more outer iterations to converge (since each
+            step is based on a less complete local picture), so the net
+            evaluation savings depends on the problem; only the
+            per-iteration cost is guaranteed to drop. ``None`` (default)
+            refits every axis every iteration, matching the original
+            algorithm exactly. Ignored when ``harmonic_aware`` is set.
     """
 
     initial_radius: float = 0.5
@@ -122,6 +140,7 @@ class QFIConfig:
     harmonic_min: int = 1
     harmonic_max: int = 24
     harmonic_convergence_tol: float = 1e-2
+    axes_per_iteration: int | None = None
 
     def to_qfi_params(self) -> QFIParams:
         """Convert to QFIParams for the underlying algorithm."""
@@ -143,6 +162,7 @@ class QFIConfig:
             harmonic_min=self.harmonic_min,
             harmonic_max=self.harmonic_max,
             harmonic_convergence_tol=self.harmonic_convergence_tol,
+            axes_per_iteration=self.axes_per_iteration,
         )
 
 

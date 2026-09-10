@@ -70,6 +70,11 @@ SEEDS = [1, 2, 3, 7, 42]
 SHOTS = 2048
 QFI_MAX_ITERATIONS = 30
 COBYLA_MAXITER = 100
+# None = refit every axis every iteration (original algorithm). Set to a
+# fraction of n_qubits (e.g. 1/3) to trade per-iteration cost for extra
+# iterations via QFIConfig.axes_per_iteration -- see README for the
+# measured effect of this trade on this same instance set.
+AXES_PER_ITERATION_FRACTION: float | None = None
 
 
 def build_vqe_ansatz(n_qubits: int) -> QuantumCircuit:
@@ -142,7 +147,16 @@ def run_instance(
             axis_model_mismatch = False
 
             if method == "HGLE+QFI-TrustRegion (VQE)":
-                qfi_config = QFIConfig(max_iterations=QFI_MAX_ITERATIONS, qfi_method="manual_overlap")
+                axes_per_iteration = (
+                    max(1, round(n_qubits * AXES_PER_ITERATION_FRACTION))
+                    if AXES_PER_ITERATION_FRACTION is not None
+                    else None
+                )
+                qfi_config = QFIConfig(
+                    max_iterations=QFI_MAX_ITERATIONS,
+                    qfi_method="manual_overlap",
+                    axes_per_iteration=axes_per_iteration,
+                )
                 qfi_opt = QFITrustRegion(hgle_sampler, n_params=n_qubits, config=qfi_config)
                 try:
                     result = qfi_opt.minimize(x0.copy(), track_history=True)

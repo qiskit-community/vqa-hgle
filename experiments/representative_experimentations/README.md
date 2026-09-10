@@ -290,6 +290,47 @@ default choice over COBYLA for VQE-style MIS: it's a candidate worth trying
 when eval budget isn't the binding constraint, not a clear replacement.
 Raw results: `results/qfi_mis_vqe_eval_20260909_195914.json`.
 
+### Cutting the eval-cost multiplier: partial axis refresh
+
+The ~5.9x eval-cost multiplier above is dominated by one structural cost:
+`QFITrustRegion` refits *every* parameter axis's 3-probe sinusoid model on
+*every* outer iteration (`2*n_params` evaluations/iteration), whereas
+COBYLA costs ~1 eval/iteration. `QFIConfig.axes_per_iteration` (new, opt-in,
+default `None`) refits only a round-robin subset of `k` axes per iteration
+instead, reusing each un-refreshed axis's last-fitted gradient/curvature.
+This is safe by construction, not a heuristic gamble: the trust-region's own
+accept/reject test still evaluates the true objective at the proposed step
+every time, so a step built from a stale axis model that has drifted is
+simply rejected and the radius shrinks — the same recovery path that already
+handles a fresh-but-locally-inaccurate model. A stale model can cost extra
+outer iterations to converge, so the net saving is problem-dependent in
+general (confirmed on an 8-qubit synthetic smoke test: `k=n//2` cost *more*
+total evals than no partial refresh there, while `k=n//3` and `k=n//4` cost
+less) — but re-running the exact same 60-run MIS/VQE sweep above with
+`axes_per_iteration=n_qubits // 3` shows a clean, generalizing win on every
+one of the 6 instances:
+
+| Instance | Evals (full refresh) | Evals (`k=n//3`) | Reduction | AR (full) | AR (`k=n//3`) |
+|---|---|---|---|---|---|
+| erdos_renyi n=10 | 476 | 217 | 2.20x | 100.0% | 100.0% |
+| erdos_renyi n=12 | 561 | 273 | 2.06x | 93.3% | 90.0% |
+| erdos_renyi n=16 | 734 | 338 | 2.17x | 85.7% | 85.7% |
+| random_regular n=10 | 442 | 210 | 2.11x | 90.0% | 90.0% |
+| random_regular n=12 | 566 | 276 | 2.05x | 100.0% | 100.0% |
+| random_regular n=16 | 753 | 344 | 2.19x | 85.7% | 85.7% |
+
+Aggregated: mean evals drop from 589 to 276 (**~2.1x fewer**, cutting the
+cost multiplier vs. COBYLA from ~5.9x to ~2.8x), mean best-AR is essentially
+unchanged (92.5% -> 91.9%), and optimum-hit rate is nearly identical (17/30
+-> 16/30 — one seed's difference, on the n=12 instance). Reproduce via
+`qfi_mis_vqe_eval.py` with `AXES_PER_ITERATION_FRACTION = 1/3`. Raw results:
+`results/qfi_mis_vqe_eval_20260910_002116.json`.
+
+`axes_per_iteration` is ignored when `harmonic_aware=True` (the QAOA-
+compatibility fix above) — partial refresh is not yet implemented for the
+adaptive Fourier fit, since that fit's per-axis cost structure differs
+enough that the same round-robin scheme doesn't directly apply.
+
 ## Files
 
 - `common.py` - shared infrastructure: instance loading, the ten method

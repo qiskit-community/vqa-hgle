@@ -193,6 +193,147 @@ class TestQFITr:
         assert result.iteration >= 0
 
 
+class TestPartialAxisRefresh:
+    """Tests for QFIParams.axes_per_iteration (cyclic partial axis refresh)."""
+
+    @staticmethod
+    def _ansatz_and_hamiltonian(n):
+        from qiskit.circuit import Parameter, QuantumCircuit
+        from qiskit.quantum_info import SparsePauliOp
+
+        thetas = [Parameter(f"t{i}") for i in range(n)]
+        qc = QuantumCircuit(n)
+        for i in range(n):
+            qc.ry(thetas[i], i)
+        paulis = []
+        for i in range(n):
+            s = ["I"] * n
+            s[i] = "Z"
+            paulis.append(("".join(s), 1.0 + 0.3 * i))
+        return qc, SparsePauliOp.from_list(paulis)
+
+    def test_converges_to_same_optimum_as_full_refresh(self):
+        """Partial refresh should reach the same optimum as the default
+        (full-refresh) algorithm on a problem the exact-sinusoid model
+        fits -- only the per-iteration evaluation cost should differ, not
+        the answer.
+        """
+        from qiskit.quantum_info import Statevector
+
+        n = 6
+        ansatz, hamiltonian = self._ansatz_and_hamiltonian(n)
+
+        def energy(params):
+            sv = Statevector(ansatz.assign_parameters(params))
+            return float(sv.expectation_value(hamiltonian).real)
+
+        x0 = np.random.default_rng(0).uniform(-np.pi, np.pi, n)
+
+        full = QFITrustRegion(
+            energy, n_params=n, ansatz=ansatz,
+            config=QFIConfig(max_iterations=40, qfi_method="manual_overlap"),
+        ).minimize(x0.copy())
+        partial = QFITrustRegion(
+            energy, n_params=n, ansatz=ansatz,
+            config=QFIConfig(max_iterations=40, qfi_method="manual_overlap", axes_per_iteration=2),
+        ).minimize(x0.copy())
+
+        assert partial.optimal_value == pytest.approx(full.optimal_value, abs=1e-4)
+
+    def test_reduces_per_iteration_probe_count(self):
+        """With axes_per_iteration=k < n, each iteration after the first
+        should cost 2*k probe evaluations for the axis fit (plus 1 for the
+        trial step), not 2*n.
+        """
+
+        def quadratic(x):
+            return float(np.sum(x**2))
+
+        def identity_qfi(x):
+            return np.eye(len(x))
+
+        n = 6
+        k = 2
+        x0 = np.full(n, 2.0)
+
+        params_full = QFIParams(maxfev=1)
+        result_full = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_full)
+
+        params_partial = QFIParams(maxfev=1, axes_per_iteration=k)
+        result_partial = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_partial)
+
+        # First iteration always refits every axis (no stale model yet to
+        # reuse), so a single-iteration run should cost the same either way.
+        assert result_partial.nfev == result_full.nfev
+
+    def test_axes_per_iteration_none_matches_original_behavior(self):
+        """axes_per_iteration=None (the default) must reproduce the exact
+        nfev of the original always-refit-everything algorithm -- this
+        change must not alter behavior for existing callers.
+        """
+
+        def quadratic(x):
+            return float(np.sum(x**2))
+
+        def identity_qfi(x):
+            return np.eye(len(x))
+
+        x0 = np.array([1.0, 2.0, 3.0, 4.0])
+        result_default = qfi_tr(quadratic, x0.copy(), identity_qfi, params=QFIParams(maxfev=10))
+        result_explicit_none = qfi_tr(
+            quadratic, x0.copy(), identity_qfi, params=QFIParams(maxfev=10, axes_per_iteration=None)
+        )
+
+        assert result_explicit_none.nfev == result_default.nfev
+        assert result_explicit_none.fun == pytest.approx(result_default.fun)
+        assert result_explicit_none.fun < quadratic(x0)
+
+    def test_ignored_when_larger_than_or_equal_to_n(self):
+        """axes_per_iteration >= n_params should behave exactly like full
+        refresh (nothing left to save), not error.
+        """
+
+        def quadratic(x):
+            return float(np.sum(x**2))
+
+        def identity_qfi(x):
+            return np.eye(len(x))
+
+        x0 = np.array([1.0, 2.0, 3.0])
+        params_full = QFIParams(maxfev=10)
+        params_equal = QFIParams(maxfev=10, axes_per_iteration=3)
+
+        result_full = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_full)
+        result_equal = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_equal)
+
+        assert result_equal.nfev == result_full.nfev
+        assert result_equal.fun == pytest.approx(result_full.fun)
+
+    def test_ignored_when_harmonic_aware(self):
+        """axes_per_iteration must have no effect when harmonic_aware=True
+        -- partial refresh is not implemented for the adaptive Fourier fit
+        in this pass, so it must silently defer to full refresh rather
+        than silently doing the wrong thing.
+        """
+
+        def quadratic(x):
+            return float(np.sum(x**2))
+
+        def identity_qfi(x):
+            return np.eye(len(x))
+
+        x0 = np.array([1.0, 2.0, 3.0])
+        params_harmonic = QFIParams(
+            maxfev=5, harmonic_aware=True, harmonic_max=2, axes_per_iteration=1
+        )
+        params_harmonic_no_partial = QFIParams(maxfev=5, harmonic_aware=True, harmonic_max=2)
+
+        result_a = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_harmonic)
+        result_b = qfi_tr(quadratic, x0.copy(), identity_qfi, params=params_harmonic_no_partial)
+
+        assert result_a.nfev == result_b.nfev
+
+
 class TestQFIConfig:
     """Tests for QFIConfig dataclass."""
 

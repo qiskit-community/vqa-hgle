@@ -89,6 +89,25 @@ class QFIParams:
         harmonic_convergence_tol: Relative-change tolerance on the
             gradient estimate between successive harmonic-order doublings
             that signals convergence, for ``harmonic_aware`` fits.
+        axes_per_iteration: If set, refit only this many axes per outer
+            iteration (round-robin over all axes across iterations)
+            instead of all ``n`` axes every time, reusing the
+            last-fitted ``(g_j, m_diag_j)`` for the rest. Cuts the
+            dominant per-iteration cost from ``2*n`` objective
+            evaluations to ``2*axes_per_iteration``, at the cost of
+            acting on stale curvature/gradient estimates for the
+            un-refreshed axes. Safe by construction: the trust-region's
+            own accept/reject test (``rho``) still evaluates the true
+            objective at the proposed step, so a step built from a stale
+            model that has drifted just gets rejected and the radius
+            shrinks, exactly as it would for a fresh but locally
+            inaccurate model -- this does not bypass any correctness
+            check, it only changes how often each axis's local model is
+            refreshed. ``None`` (default) refits every axis every
+            iteration, matching the original algorithm exactly.
+            Ignored when ``harmonic_aware`` is set (that fit already
+            costs materially more than the VQE-style 3-probe fit, so
+            partial refresh is not exposed there in this pass).
     """
 
     init_delta: float = 0.5
@@ -108,6 +127,7 @@ class QFIParams:
     harmonic_min: int = 1
     harmonic_max: int = 24
     harmonic_convergence_tol: float = 1e-2
+    axes_per_iteration: int | None = None
 
 
 @dataclass
@@ -167,8 +187,11 @@ def _fit_gradient_and_diagonal_model(
     harmonic_min: int = 1,
     harmonic_max: int = 24,
     harmonic_convergence_tol: float = 1e-2,
+    axes_to_fit: NDArray[np.intp] | None = None,
+    g_stale: NDArray[np.float64] | None = None,
+    m_diag_stale: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], int]:
-    """Fit all per-axis models and assemble ``g`` and diagonal ``M``.
+    """Fit per-axis models and assemble ``g`` and diagonal ``M``.
 
     Uses the corrected sign convention ``M_jj = -B_j`` (see module
     docstring) rather than the paper reference code's ``abs(B_j)``.
@@ -190,19 +213,31 @@ def _fit_gradient_and_diagonal_model(
         harmonic_max: Passed through to ``fit_axis_model_adaptive``.
         harmonic_convergence_tol: Passed through to
             ``fit_axis_model_adaptive``.
+        axes_to_fit: If given, only refit these axis indices; every other
+            axis reuses the corresponding entry of ``g_stale``/
+            ``m_diag_stale`` instead of spending new evaluations on it.
+            ``None`` (default) fits every axis, matching the original
+            algorithm.
+        g_stale: Previous iteration's gradient vector, required
+            (and reused for un-refit axes) when ``axes_to_fit`` is given.
+        m_diag_stale: Previous iteration's diagonal curvature model,
+            required (and reused for un-refit axes) when ``axes_to_fit``
+            is given.
 
     Returns:
         Tuple of ``(g, m_diag, n_probe_evals)`` where ``n_probe_evals`` is
-        the total number of objective evaluations spent fitting all axes
-        (varies per call when ``harmonic_aware`` is set, since different
-        axes may converge at different harmonic orders).
+        the number of objective evaluations spent this call (less than
+        the full ``2*n`` when ``axes_to_fit`` restricts the refit to a
+        subset; varies further when ``harmonic_aware`` is set, since
+        different axes may converge at different harmonic orders).
     """
-    g = np.zeros(n)
-    m_diag = np.zeros(n)
+    indices = range(n) if axes_to_fit is None else axes_to_fit
+    g = np.zeros(n) if g_stale is None else g_stale.copy()
+    m_diag = np.zeros(n) if m_diag_stale is None else m_diag_stale.copy()
     n_probe_evals = 0
 
     if harmonic_aware:
-        for j in range(n):
+        for j in indices:
             model = fit_axis_model_adaptive(
                 bb_func,
                 x,
@@ -217,7 +252,7 @@ def _fit_gradient_and_diagonal_model(
         return g, m_diag, n_probe_evals
 
     bad_axes = []
-    for j in range(n):
+    for j in indices:
         model = fit_axis_model(
             bb_func, x, j, shift=shift, f_center=f_center, check_residual=check_model
         )
@@ -369,8 +404,29 @@ def qfi_tr(
     converged = False
     iteration = 0
 
+    partial_refresh = (
+        p.axes_per_iteration is not None
+        and not p.harmonic_aware
+        and 0 < p.axes_per_iteration < n
+    )
+    all_axes = np.arange(n)
+    cursor = 0
+    g_prev: NDArray[np.float64] | None = None
+    m_diag_prev: NDArray[np.float64] | None = None
+
     for iteration in range(1, p.maxfev + 1):
         check_model = p.check_axis_model and iteration == 1 and not p.harmonic_aware
+
+        if partial_refresh and iteration > 1:
+            # Round-robin: every axis gets refreshed at least once every
+            # ceil(n / axes_per_iteration) iterations; un-refreshed axes
+            # reuse last iteration's fitted (g_j, m_diag_j).
+            k = p.axes_per_iteration
+            axes_to_fit = (cursor + np.arange(k)) % n
+            cursor = (cursor + k) % n
+        else:
+            axes_to_fit = None
+
         g, m_diag, n_probe_evals = _fit_gradient_and_diagonal_model(
             bb_func,
             x,
@@ -383,8 +439,12 @@ def qfi_tr(
             harmonic_min=p.harmonic_min,
             harmonic_max=p.harmonic_max,
             harmonic_convergence_tol=p.harmonic_convergence_tol,
+            axes_to_fit=axes_to_fit,
+            g_stale=g_prev,
+            m_diag_stale=m_diag_prev,
         )
         nfev += n_probe_evals
+        g_prev, m_diag_prev = g, m_diag
 
         if np.linalg.norm(g) < p.tol_norm_g:
             converged = True
