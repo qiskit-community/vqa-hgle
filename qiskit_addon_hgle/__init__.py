@@ -26,7 +26,15 @@ Example:
     >>> print(f"Energy: {result.eigenvalue:.4f}")
 """
 
-from .adaptive import AdaptiveConfig, AdaptiveHGLE
+from .adaptive import (
+    AdaptiveConfig,
+    AdaptiveHGLE,
+    CELAdaptiveHGLE,
+    CELConfig,
+    CELRetuneConfig,
+    CELRetuneResult,
+    run_with_cel_retuning,
+)
 from .linalg import get_svd_backend, is_gpu_available, safe_svd
 from .compression import (
     CompressionResult,
@@ -156,6 +164,11 @@ __all__ = [
     # Layer 3: Adaptive HGLE
     "AdaptiveHGLE",
     "AdaptiveConfig",
+    "CELAdaptiveHGLE",
+    "CELConfig",
+    "CELRetuneConfig",
+    "CELRetuneResult",
+    "run_with_cel_retuning",
     # Layer 4: Algorithm Interface
     "HGLE",
     "HGLEResult",
