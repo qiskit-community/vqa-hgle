@@ -160,6 +160,13 @@ class QFIConfig:
         gp_seed: Seed for the random generator used by
             ``gp_warmstart_points``'s sample directions. ``None``
             (default) uses fresh entropy.
+        stop_callback: Optional zero-argument callable checked at the
+            top of every outer iteration; a ``True`` return breaks the
+            loop immediately with ``converged=False`` instead of
+            continuing to ``max_iterations``. See
+            :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
+            field of the same name for exact timing/granularity.
+            ``None`` (default) disables this entirely.
     """
 
     initial_radius: float = 0.5
@@ -189,6 +196,7 @@ class QFIConfig:
     gp_warmstart_points: int = 0
     gp_axis_probe_max_dist: float = 0.0
     gp_seed: int | None = None
+    stop_callback: Callable[[], bool] | None = None
 
     def to_qfi_params(self) -> QFIParams:
         """Convert to QFIParams for the underlying algorithm."""
@@ -218,6 +226,7 @@ class QFIConfig:
             gp_pool_budget=self.gp_pool_budget,
             gp_warmstart_points=self.gp_warmstart_points,
             gp_axis_probe_max_dist=self.gp_axis_probe_max_dist,
+            stop_callback=self.stop_callback,
         )
 
 

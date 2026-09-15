@@ -201,6 +201,20 @@ class QFIParams:
             final answers). ``0.0`` (default) disables this path
             entirely (every axis probe is a real evaluation, as in the
             original algorithm).
+        stop_callback: Optional zero-argument callable checked at the
+            top of every outer iteration; if it returns ``True``, the
+            loop breaks immediately with ``converged=False`` rather
+            than continuing on to ``maxfev``. Intended for a caller
+            that wants to interrupt a single ``qfi_tr()`` call in
+            response to state it tracks outside this function (e.g. a
+            wrapped ``bb_func`` that flags a drift in some external
+            signal) -- ``qfi_tr()`` itself has no notion of what the
+            callback is watching. Checked once per iteration, not
+            once per axis probe or GP-skip decision, so a ``True``
+            takes effect at the granularity of a full outer step
+            (typically ``n`` + a few evaluations late, not
+            mid-axis-fit). ``None`` (default) disables this entirely,
+            matching prior behavior exactly.
     """
 
     init_delta: float = 0.5
@@ -228,6 +242,7 @@ class QFIParams:
     gp_pool_budget: int = 40
     gp_warmstart_points: int = 0
     gp_axis_probe_max_dist: float = 0.0
+    stop_callback: Callable[[], bool] | None = None
 
 
 @dataclass
@@ -682,6 +697,11 @@ def qfi_tr(
     m_diag_prev: NDArray[np.float64] | None = None
 
     for iteration in range(1, p.maxfev + 1):
+        if p.stop_callback is not None and p.stop_callback():
+            converged = False
+            iteration -= 1
+            break
+
         check_model = p.check_axis_model and iteration == 1 and not p.harmonic_aware
 
         if partial_refresh and iteration > 1:

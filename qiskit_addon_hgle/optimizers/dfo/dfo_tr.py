@@ -46,6 +46,15 @@ class DFOParams:
         maxfev: Maximum number of function evaluations.
         min_del_crit: Critical delta threshold for sample set cleanup.
         min_s_crit: Critical step norm threshold for sample set cleanup.
+        stop_callback: Optional zero-argument callable checked at the
+            top of every outer iteration; if it returns ``True``, the
+            loop breaks immediately (before building this iteration's
+            quadratic model or spending any evaluations on it) rather
+            than continuing on to ``maxfev``. Same intent as
+            :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
+            field of the same name: lets a caller interrupt one
+            ``dfo_tr()`` call from state it tracks outside this
+            function. ``None`` (default) disables this entirely.
     """
 
     init_delta: float = 1.0
@@ -62,6 +71,7 @@ class DFOParams:
     maxfev: int = 1000
     min_del_crit: float = 1e-8
     min_s_crit: float = 0.1
+    stop_callback: Callable[[], bool] | None = None
 
 
 @dataclass
@@ -76,6 +86,14 @@ class DFOResult:
         func_eval: Total function evaluations.
         delta: Final trust region radius.
         history: Iteration history if tracking was enabled.
+        stopped_early: True if the loop broke because ``stop_callback``
+            returned ``True``, rather than by gradient/step-size
+            convergence or exhausting ``maxfev``. Callers deriving
+            their own convergence flag from ``delta``/``iteration``
+            (as :class:`~qiskit_addon_hgle.DFOTrustRegion` does) should
+            treat this as an override to False, since a callback-driven
+            stop can otherwise look identical to a genuine small-delta
+            convergence.
     """
 
     x: NDArray[np.float64]
@@ -85,6 +103,7 @@ class DFOResult:
     func_eval: int
     delta: float
     history: list[dict] = field(default_factory=list)
+    stopped_early: bool = False
 
 
 def _build_initial_sample(
@@ -192,6 +211,7 @@ def dfo_tr(
     tol_norm_H = params.tol_norm_H
     min_del_crit = params.min_del_crit
     min_s_crit = params.min_s_crit
+    stop_callback = params.stop_callback
 
     n = x_initial.shape[0]
     maxY = (n + 1) * (n + 2) / 2
@@ -225,7 +245,12 @@ def dfo_tr(
 
     normg = float("inf")
 
+    stopped_early = False
     while True:
+        if stop_callback is not None and stop_callback():
+            stopped_early = True
+            break
+
         success = 0
 
         # Build quadratic model
@@ -360,4 +385,5 @@ def dfo_tr(
         func_eval=func_eval,
         delta=delta,
         history=history,
+        stopped_early=stopped_early,
     )
