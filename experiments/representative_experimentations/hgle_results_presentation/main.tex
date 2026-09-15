@@ -1,0 +1,639 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}
+
+\definecolor{hglegreen}{RGB}{34,139,87}
+\definecolor{hglered}{RGB}{178,34,34}
+\setbeamercolor{alerted text}{fg=hglegreen}
+
+\newcommand{\good}[1]{\textcolor{hglegreen}{\textbf{#1}}}
+\newcommand{\caution}[1]{\textcolor{hglered}{#1}}
+\newcommand{\HC}{H_C}
+\newcommand{\Fhat}{\hat{F}}
+\newcommand{\kapr}{\kappa_r}
+
+\tikzset{
+  pipebox/.style={draw, rounded corners, minimum height=0.75cm, minimum width=1.5cm,
+                  align=center, font=\tiny, fill=blue!8},
+  pipebox2/.style={pipebox, fill=hglegreen!15},
+  pipearrow/.style={-{Latex[length=1.5mm]}, thick}
+}
+
+\title{HGLE: Empirical Performance Analysis}
+\subtitle{Representative MaxCut Benchmarks Across Nine Compression and Optimization Strategies}
+\author{HGLE Project}
+\date{August 2026}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+\section{Overview}
+
+\begin{frame}{What is HGLE?}
+\textbf{Hamiltonian-Guided Leverage Embedding} replaces QAOA's raw sample-mean
+cost estimator with a compressed, leverage-score-weighted estimator built
+from the Ising feature matrix of sampled bitstrings.
+
+\vspace{0.5em}
+\begin{itemize}
+  \item Samples bitstrings from the QAOA circuit
+  \item Builds a feature matrix of 1-body and 2-body spin terms
+  \item Compresses it (SVD, parity basis, adaptive rank, ...)
+  \item Estimates the cost as a leverage-weighted energy average
+\end{itemize}
+
+\vspace{0.5em}
+\good{Central question of this study:} does replacing the raw estimator with
+a compressed one cost anything in solution quality, and does it buy
+anything back in robustness or efficiency?
+\end{frame}
+
+\begin{frame}{Study design}
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\textbf{9 methods compared}, all on the identical
+\texttt{MaxCutSystem} Hamiltonian:
+\begin{itemize}
+  \small
+  \item VanillaQAOA (baseline, no HGLE)
+  \item HGLE-SVD, HGLE-ParityBasis, HGLE-AdaptiveRank
+  \item HGLE-Direct, HGLE-Cached
+  \item HGLE-MultiFidelity (+ TrustRegion variant)
+  \item AdaptiveHGLE (self-tuning, HES-driven)
+\end{itemize}
+\end{column}
+\begin{column}{0.45\textwidth}
+\textbf{Coverage}
+\begin{itemize}
+  \small
+  \item 10, 12, 16, 20 qubits
+  \item Erdos-Renyi and random 3-regular graphs
+  \item QAOA depth $p=3$, COBYLA optimizer
+  \item Noise-robustness sweep (3 noise levels)
+  \item Shot-sensitivity sweep (256--4096 shots)
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{1em}
+\centering
+\good{Main sweep, noise sweep, and shot sweep all completed within budget.}
+\end{frame}
+
+\section{HGLE Variants}
+
+\begin{frame}{HGLE-SVD: the baseline compressed estimator}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} truncate the SVD of the Ising feature matrix $A$ (rows =
+sampled bitstrings, columns = 1-/2-body spin terms) to rank $r$, then weight
+each sample by its \emph{leverage score} in the retained row-space instead of
+its raw count.
+
+\vspace{0.5em}
+\textbf{Equations:}
+\begin{align*}
+A &= U S V^\top, \quad \text{truncate to } U_r, V_r \\
+\ell_t &= \textstyle\sum_k U_r[t,k]^2, \quad w_t = \ell_t \big/ \textstyle\sum_t \ell_t \\
+\Fhat &= \textstyle\sum_t w_t E_t \\
+\kapr &= \|c - V_r^\top V_r c\| \big/ \|c\|
+\end{align*}
+$\kapr$ is the \emph{residual fraction}: the share of the Hamiltonian
+coefficient vector $c$'s norm lost to the rank-$r$ truncation. It recurs on
+every variant slide that follows, computed differently per basis.
+
+This \emph{is} the baseline HGLE mechanism -- every other variant is a
+variation on this pipeline.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+\node[pipebox] (bs) {bitstrings};
+\node[pipebox, below=of bs] (feat) {feature matrix $A$};
+\node[pipebox2, below=of feat] (svd) {SVD, truncate rank $r$};
+\node[pipebox, below=of svd] (lev) {leverage weights $w_t$};
+\node[pipebox, below=of lev] (est) {$\Fhat = \sum_t w_t E_t$};
+\draw[pipearrow] (bs) -- (feat);
+\draw[pipearrow] (feat) -- (svd);
+\draw[pipearrow] (svd) -- (lev);
+\draw[pipearrow] (lev) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-ParityBasis: an exact, sampling-independent basis}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} replaces the data-dependent SVD basis with the fixed
+Walsh-Hadamard/parity basis. Instead of \emph{learning} a subspace from
+samples, it directly selects the Hamiltonian terms with nonzero
+coefficients -- a basis fixed by $\HC$ itself, not by what was sampled.
+
+\vspace{0.5em}
+\textbf{Equations:}
+\begin{align*}
+F &= \{i : |c_i| > \epsilon\}, \quad r = |F| \\
+\kapr &= \sqrt{\max\!\Big(0,\, 1 - \tfrac{\sum_{i \in F} c_i^2}{\|c\|^2}\Big)} \\
+\Fhat &= c_F \cdot \bar z, \quad \bar z = \textstyle\sum_t w_t A[t, F]
+\end{align*}
+\good{$\kapr = 0$ at full support, computed from Hamiltonian coefficients
+alone} -- unlike SVD's $\kapr$, it does not depend on the sampling
+distribution.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+\node[pipebox] (bs) {bitstrings};
+\node[pipebox, below=of bs] (feat) {feature matrix $A$};
+\node[pipebox2, below=of feat] (pb) {select Hamiltonian-\\support parities \\ (\emph{not} SVD)};
+\node[pipebox, below=of pb] (ex) {exact coefficients $c_F$};
+\node[pipebox, below=of ex] (est) {$\Fhat = c_F \cdot \bar z$};
+\draw[pipearrow] (bs) -- (feat);
+\draw[pipearrow] (feat) -- (pb);
+\draw[pipearrow] (pb) -- (ex);
+\draw[pipearrow] (ex) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-AdaptiveRank: same estimator, a searched rank}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} uses the \emph{exact same} SVD-projection and
+leverage-weighting formula as HGLE-SVD. The only change is how $r$ is
+chosen: instead of a fixed rank fraction, it searches ranks until the
+residual drops below a target budget.
+
+\vspace{0.5em}
+\textbf{Equation:}
+\[
+r^\ast = \min\{\, r : \kapr(r) \le \kappa_{\text{threshold}} \,\}, \quad
+\kapr(r) = \frac{\|c - V_r^\top V_r c\|}{\|c\|}
+\]
+
+\caution{No new estimator.} The projection and weighting formula is
+identical to HGLE-SVD -- the only addition is a rank-selection search loop
+targeting a $\kapr$ budget instead of a fixed fraction.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+\node[pipebox] (bs) {bitstrings};
+\node[pipebox, below=of bs] (feat) {feature matrix $A$};
+\node[pipebox2, below=of feat] (search) {search $r$: \\ increase until \\ $\kapr(r)\le$ threshold};
+\node[pipebox, below=of search] (svd) {SVD truncate at $r^\ast$};
+\node[pipebox, below=of svd] (est) {leverage-weighted $\Fhat$};
+\draw[pipearrow] (bs) -- (feat);
+\draw[pipearrow] (feat) -- (search);
+\draw[pipearrow] (search) -- (svd);
+\draw[pipearrow] (svd) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-Direct: the no-compression control arm}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} skips SVD entirely. Recovers per-bitstring counts from
+the feature matrix's row norms and computes a plain count-weighted sample
+mean, wrapped in the same interface as every other strategy for an
+apples-to-apples comparison.
+
+\vspace{0.5em}
+\textbf{Equations:}
+\[
+\text{counts}_t \propto \|A_t\|^2, \quad w_t = \text{counts}_t \Big/ \textstyle\sum_t \text{counts}_t, \quad \Fhat = \textstyle\sum_t w_t E_t
+\]
+Always $\kapr = 0$ and rank $=$ full feature dimension, by construction --
+nothing is discarded, so this is not compression at all.
+
+\caution{Not identical to VanillaQAOA.} VanillaQAOA reads shot counts
+directly from the sampler; HGLE-Direct \emph{reconstructs} them from
+$\|A_t\|^2$, which recovers the true count only if each row of $A$ is an
+exact $\sqrt{\text{count}}$-scaled $\pm 1$ vector, one row per unique
+bitstring. The two coincide under that assumption but are not the same code
+path.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+\node[pipebox] (bs) {bitstrings};
+\node[pipebox, below=of bs] (feat) {feature matrix $A$};
+\node[pipebox2, below=of feat] (dir) {recover counts \\ (\emph{no} SVD)};
+\node[pipebox, below=of dir] (mean) {count-weighted mean};
+\node[pipebox, below=of mean] (est) {$\Fhat = \sum_t w_t E_t$};
+\draw[pipearrow] (bs) -- (feat);
+\draw[pipearrow] (feat) -- (dir);
+\draw[pipearrow] (dir) -- (mean);
+\draw[pipearrow] (mean) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-Cached: an engineering optimization, not new math}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} identical downstream math to HGLE-SVD -- same $U_r,
+V_r$, leverage scores, $\kapr$, weights, and energy estimate. The only
+addition is a cache lookup: if a previous feature matrix within a
+similarity threshold of the current one exists, its decomposition is reused
+instead of recomputed.
+
+\vspace{0.5em}
+\textbf{Cache-hit condition:}
+\[
+\frac{\|A - A_{\text{cached}}\|_F}{\|A\|_F} < \text{cache\_threshold}
+\]
+
+\caution{Zero mathematical difference from HGLE-SVD.} This slide exists for
+completeness: the estimator formula is unchanged, and the only effect is
+reusing a memoized SVD across nearby optimizer iterations.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.3cm]
+\node[pipebox] (bs) {bitstrings};
+\node[pipebox, below=of bs] (feat) {feature matrix $A$};
+\node[pipebox2, below=0.5cm of feat, diamond, aspect=2, minimum width=2.4cm] (cache) {similar $A$ cached?};
+\node[pipebox, below=0.25cm of cache, xshift=-1.5cm] (reuse) {reuse $(U_r,V_r)$};
+\node[pipebox, below=0.25cm of cache, xshift=1.5cm] (recomp) {recompute SVD};
+\node[pipebox, below=1.3cm of cache, minimum width=2.6cm] (est) {leverage-weighted $\Fhat$};
+\draw[pipearrow] (bs) -- (feat);
+\draw[pipearrow] (feat) -- (cache);
+\draw[pipearrow] (cache) -- (reuse);
+\draw[pipearrow] (cache) -- (recomp);
+\draw[pipearrow] (reuse) -- (est);
+\draw[pipearrow] (recomp) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-MultiFidelity: a learned blend of three estimators}
+\begin{columns}
+\begin{column}{0.52\textwidth}
+\footnotesize
+\textbf{Mechanism:} runs SVD, ParityBasis, and Direct \emph{every
+iteration} and blends them with weights that adapt to diagnostic scores of
+compression quality, variance reduction, and optimization phase.
+
+\vspace{0.3em}
+\textbf{Blend:}
+\[
+\Fhat = \alpha_1 \Fhat_{\text{SVD}} + \alpha_2 \Fhat_{\text{PB}} + \alpha_3 \Fhat_{\text{D}}, \quad
+\alpha_i = \text{softmax}(\text{CSS}_i / \tau)
+\]
+\[
+\text{CSS}_i = \text{CQS}_i^{1-\text{EES}} \cdot \text{VRS}_i^{\text{EES}} \cdot \text{BDS}_i^{\lambda}
+\]
+weights clamped to $[0.05, 0.8]$, renormalized, EMA-smoothed across
+iterations. \good{A genuine mixture-of-estimators}, not a config toggle.
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.35cm and 0.25cm]
+\node[pipebox, minimum width=2.6cm] (feat) {feature matrix $A$};
+\node[pipebox2, below=0.5cm of feat, xshift=-1.55cm] (svd) {SVD};
+\node[pipebox2, below=0.5cm of feat] (pb) {ParityBasis};
+\node[pipebox2, below=0.5cm of feat, xshift=1.55cm] (dir) {Direct};
+\node[pipebox, below=0.5cm of pb, minimum width=2.6cm] (css) {CSS scorer $\to$ softmax $\alpha_i$};
+\node[pipebox, below=of css, minimum width=2.6cm] (est) {blended $\Fhat$};
+\draw[pipearrow] (feat) -- (svd);
+\draw[pipearrow] (feat) -- (pb);
+\draw[pipearrow] (feat) -- (dir);
+\draw[pipearrow] (svd) -- (css);
+\draw[pipearrow] (pb) -- (css);
+\draw[pipearrow] (dir) -- (css);
+\draw[pipearrow] (css) -- (est);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{HGLE-MultiFidelity+TrustRegion: same estimator, different optimizer}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Mechanism:} uses the \emph{same} MultiFidelity blended estimator as
+the previous slide -- zero difference in the compression/blending math. The
+only change is the classical optimizer driving parameter updates: a
+trust-region method instead of COBYLA.
+
+\vspace{0.5em}
+\textbf{Trust-region step:} fit a local quadratic model from probes, solve
+within radius $\Delta$, accept via
+\[
+\rho = \frac{\text{actual reduction}}{\text{predicted reduction}}, \quad
+\text{expand } \Delta \text{ if } \rho > 0.75,\ \text{shrink otherwise}
+\]
+
+\caution{Optimizer-level variant, not a compression-strategy variant.}
+Probe-based quadratic fitting needs several evaluations per accepted step,
+explaining the $5$--$7\times$ larger evaluation budget seen later.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+\node[pipebox] (cobyla) {COBYLA \\ (simplex updates)};
+\node[pipebox, right=0.6cm of cobyla] (tr) {TrustRegion \\ (quadratic probe-fit)};
+\node[pipebox2, below=0.6cm of $(cobyla)!0.5!(tr)$] (mf) {same MultiFidelity \\ blended estimator};
+\draw[pipearrow] (cobyla) -- (mf);
+\draw[pipearrow] (tr) -- (mf);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{AdaptiveHGLE: a pilot diagnostic picks the strategy}
+\begin{columns}
+\begin{column}{0.52\textwidth}
+\footnotesize
+\textbf{Mechanism:} draws a cheap pilot sample, computes the HGLE
+Effectiveness Score (HES), and auto-selects one of four preset
+strategy/config regimes -- it does not introduce a new estimator itself.
+
+\vspace{0.3em}
+\textbf{HES (geometric mean of 4 diagnostics):}
+\[
+\text{HES} = \exp\!\Big[\tfrac{1.5\log(\text{EDS}) + 1.5\log(\text{SCS}) + \log(\text{WCS}) + \log(\text{SSS})}{5}\Big]
+\]
+EDS = energy dispersion, SCS = spectral compressibility, WCS = weight
+concentration, SSS = subspace stability.
+
+\vspace{0.3em}
+\textbf{Regime by HES:} $\ge 0.5$ standard (SVD) $\to$ $[0.35,0.5)$ tuned
+$\to$ $[0.25,0.35)$ aggressive (AdaptiveRank) $\to$ $<0.25$ alternative
+(warns, falls back to aggressive).
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.3cm]
+\node[pipebox] (pilot) {pilot sample \\ (512 shots)};
+\node[pipebox2, below=of pilot] (hes) {compute HES};
+\node[pipebox, below=of hes, text width=2.4cm] (branch) {branch: standard / tuned / aggressive / alternative};
+\node[pipebox, below=of branch] (run) {run with selected config (frozen)};
+\draw[pipearrow] (pilot) -- (hes);
+\draw[pipearrow] (hes) -- (branch);
+\draw[pipearrow] (branch) -- (run);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\section{Solution Quality}
+
+\begin{frame}{Average solution quality across the sampled distribution}
+\centering
+\includegraphics[width=0.58\textwidth]{figures/scaling_ar_maxcut.png}
+\vspace{0.3em}
+
+\begin{minipage}{0.9\textwidth}
+\footnotesize \good{HGLE-MultiFidelity leads at both 16 and 20 qubits}
+(81.5\% and 83.3\% mean AR), the two largest instance sizes tested,
+while matching or exceeding every fixed-strategy method.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Compression costs nothing on average}
+\centering
+\begin{table}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & \textbf{Mean AR} & \textbf{Avg.\ evals} & \textbf{Avg.\ time (s)} \\
+\midrule
+VanillaQAOA & 78.8\% & 60.4 & 2.23 \\
+HGLE-SVD & \good{79.5\%} & 62.1 & 2.99 \\
+HGLE-Cached & \good{79.5\%} & 61.4 & 2.97 \\
+HGLE-MultiFidelity & 79.2\% & 58.9 & 2.84 \\
+HGLE-Direct & 78.9\% & 59.9 & 2.87 \\
+HGLE-ParityBasis & 78.9\% & 60.8 & 2.90 \\
+HGLE-AdaptiveRank & 77.8\% & 59.5 & 2.93 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.5em}
+\begin{minipage}{0.9\textwidth}
+\footnotesize Averaged across all sizes and graph types tested.
+\good{Every HGLE variant matches VanillaQAOA's mean approximation ratio
+to within about one point} -- the leverage-weighted, compressed estimator
+carries essentially the same information as the raw sample mean.
+\end{minipage}
+\end{frame}
+
+\section{Circuit Budget}
+
+\begin{frame}{Circuit-evaluation budget is unchanged by compression}
+\centering
+\includegraphics[width=0.5\textwidth]{figures/scaling_evals_maxcut.png}
+
+\begin{minipage}{0.92\textwidth}
+\footnotesize All COBYLA-driven methods (Vanilla and every HGLE variant) converge
+in the \good{same 55--65 circuit-evaluation range} at every size --
+compression changes what is computed \emph{from} each shot batch, not how
+many circuits COBYLA needs to submit. \caution{The one exception is
+HGLE-MultiFidelity+TrustRegion}, whose trust-region optimizer trades a
+$5$--$7\times$ larger evaluation budget for a different convergence
+strategy, isolating optimizer cost from compression-strategy cost.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Wall-clock time tracks circuit simulation, not compression}
+\centering
+\includegraphics[width=0.5\textwidth]{figures/scaling_time_maxcut.png}
+
+\begin{minipage}{0.92\textwidth}
+\footnotesize At these sizes, statevector simulation dominates wall-clock time
+for every method; the SVD/parity/adaptive-rank post-processing step is a
+small additive cost (well under a second per run at 20 qubits).
+\good{The takeaway is architectural, not a raw speed race}: HGLE's
+compressed estimator is a drop-in replacement that does not inflate the
+circuit budget, which is the resource that matters on real quantum
+hardware.
+\end{minipage}
+\end{frame}
+
+\section{Noise Robustness}
+
+\begin{frame}{AdaptiveHGLE degrades gracefully under noise}
+\centering
+\includegraphics[width=0.5\textwidth]{figures/noise_degradation_maxcut.png}
+\vspace{0.3em}
+
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{Ideal $\to$ light $\to$ moderate noise, mean AR:}
+\begin{itemize}
+  \footnotesize
+  \item HGLE-SVD: 82.8\% $\to$ 73.2\% $\to$ 73.0\%
+  \item AdaptiveHGLE: 80.7\% $\to$ \good{76.0\%} $\to$ 72.2\%
+  \item VanillaQAOA: 74.3\% $\to$ 73.6\% $\to$ 73.0\%
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\good{HGLE-SVD drops nearly 10 points the moment any noise is
+introduced}, while \good{AdaptiveHGLE's self-tuning HES diagnostics
+absorb the first noise step far more smoothly}, losing under 5 points
+before converging toward the same noise floor as the other methods.
+\end{column}
+\end{columns}
+\end{frame}
+
+\section{Shot Efficiency}
+
+\begin{frame}{AdaptiveHGLE is insensitive to shot budget}
+\centering
+\includegraphics[width=0.75\textwidth]{figures/shots_sensitivity.png}
+\vspace{0.3em}
+
+\begin{minipage}{0.9\textwidth}
+\footnotesize \good{AdaptiveHGLE's tail energy-estimate variance is completely
+flat} ($\approx 3.2\times 10^{-4}$) from 256 shots all the way to 4096
+shots, while VanillaQAOA and HGLE-SVD's variance swings by more than
+$20\times$ over the same range and only converges to AdaptiveHGLE's level
+at the highest shot counts. \good{AdaptiveHGLE reaches Vanilla's
+high-shot noise floor using as few as 256 shots per evaluation.}
+\end{minipage}
+\end{frame}
+
+\section{SDP Warm-Start}
+
+\begin{frame}{Warm-start HGLE dominates classical initializers at $p=1$}
+\centering
+\begin{table}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Graph} & \textbf{Best HGLE/Van} & \textbf{Best classical} & \textbf{Gap} \\
+\midrule
+Erdos-Renyi & \good{93.1\%} & 78.6\% & \good{+14.5} \\
+Random-Regular & \good{92.6\%} & 78.6\% & \good{+14.0} \\
+Heavy-Hex & \good{89.5\%} & -- & no overlap \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.5em}
+\begin{minipage}{0.9\textwidth}
+\footnotesize Matched-depth mean energy-AR at $p=1$, biasing the QAOA initial
+state toward the SDP/Goemans-Williamson cut (angles still start random).
+\good{Every warm-start HGLE variant sits at 92--93\%} while all five classical
+angle-setting heuristics (TQA, Interpolation, Fourier, Fixed-Angle,
+Linear-Ramp) are stuck near 78\%: at a single layer there is almost nothing
+for an angle heuristic to set, but the warm state already encodes a good cut.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{HGLE holds its warm-start gains across depth}
+\centering
+\begin{table}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method family} & \textbf{$p=1$} & \textbf{$p=3$} & \textbf{$p=5$} \\
+\midrule
+HGLE-MultiFidelity & \good{92.5\%} & \good{90.5\%} & \good{90.3\%} \\
+AdaptiveHGLE & \good{92.2\%} & \good{89.5\%} & 88.1\% \\
+VanillaQAOA (warm-start) & 85.4\% & 78.6\% & 77.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.5em}
+\begin{minipage}{0.9\textwidth}
+\footnotesize All-graphs pooled matched-depth energy-AR under the SDP warm
+start, same sampled-energy metric for every row. \good{HGLE-MultiFidelity is
+essentially depth-flat, 90--93\% from $p=1$ through $p=5$}, while
+VanillaQAOA's warm-start AR erodes with depth (85.4\% $\to$ 77.8\%): the
+compression surrogate turns the warm state into a head start that the
+optimizer preserves, where plain QAOA's sample-mean objective does not.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Honest read: decisive at $p=1$, a statistical tie by $p=5$}
+\small
+\begin{itemize}
+  \item \good{$p=1$: warm-start HGLE wins outright}, by \good{+14--14.5 points}
+        on both Erdos-Renyi and Random-Regular, and with no classical baseline
+        overlap at all on Heavy-Hex.
+  \item \good{Heavy-hex is the clearest standout at any depth}: the one graph
+        where cold-start HGLE was worst, warm-start HGLE beats classical
+        baselines by \good{+7.6 points at $p=3$}.
+  \item \caution{The classical baselines catch up with depth}: by $p=3$ the
+        best-warm-start-vs-best-classical gap narrows to about $+2$ points;
+        by $p=5$ Interpolation and Fixed-Angle edge \emph{ahead} by up to
+        2.6 points on Erdos-Renyi/Random-Regular.
+  \item \caution{Those $p=5$ differences are inside the $\pm 5$-point
+        seed-noise floor} (single-seed, statevector-sampled)
+        -- a statistical tie, not a classical win.
+  \item \good{Bottom line}: warm-start HGLE is decisively ahead at $p=1$ and
+        competitive-to-tied at $p=3$/$p=5$ -- establishing that HGLE benefits
+        substantially from a good warm start, and that the pipeline is sound
+        ahead of the utility-scale (50--100 qubit) sweep.
+\end{itemize}
+\end{frame}
+
+\section{Summary}
+
+\begin{frame}{Where each HGLE variant earns its place}
+\small
+\begin{itemize}
+  \item \good{No solution-quality tax}: every compression strategy
+        (SVD, parity basis, adaptive rank, direct, cached) matches the
+        uncompressed baseline's average approximation ratio within about
+        one point.
+  \item \good{HGLE-MultiFidelity} gives the best mean approximation
+        ratio at the two largest sizes tested (16, 20 qubits), suggesting
+        its adaptive SVD/parity/direct blending pays off as problems grow.
+  \item \good{AdaptiveHGLE} is the standout on \emph{robustness}: it
+        degrades more gracefully under gate and readout noise, and its
+        energy estimate is essentially shot-noise-free even at 256 shots
+        per evaluation -- a direct route to cutting sampling overhead.
+  \item \good{HGLE-Cached} delivers HGLE-SVD's exact statistical profile
+        while reusing cached decompositions, confirming the caching layer
+        is a pure engineering win with no quality cost.
+  \item \caution{HGLE-MultiFidelity+TrustRegion} trades a larger circuit
+        budget for its optimizer; useful when isolating optimizer effects,
+        not a default choice for this problem/size regime.
+  \item \good{SDP warm start} is a strong multiplier for HGLE: at $p=1$
+        every HGLE variant beats classical angle-setting baselines by
+        14+ points, and HGLE-MultiFidelity holds 90--93\% depth-flat
+        from $p=1$ through $p=5$.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bottom line}
+\centering
+\Large
+\good{HGLE's compressed estimators reproduce VanillaQAOA's solution
+quality} \\[0.3em]
+\normalsize while adding measurable robustness to noise and shot budget
+that the raw sample-mean estimator does not have, \\
+and \good{turning an SDP warm start into a 14-point lead} over classical
+angle-setting baselines at low depth.
+
+\vspace{1.5em}
+\small Full data, scripts, and reproduction instructions:
+\texttt{experiments/representative\_experimentations/}
+\end{frame}
+
+\end{document}

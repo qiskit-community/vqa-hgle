@@ -42,6 +42,13 @@ class DFOConfig:
         func_tol: Tolerance on predicted reduction for termination.
         gradient_tol: Tolerance on gradient norm for termination.
         max_iterations: Maximum number of function evaluations.
+        stop_callback: Optional zero-argument callable checked at the
+            top of every outer iteration; a ``True`` return breaks
+            the loop immediately instead of continuing to
+            ``max_iterations``. See
+            :class:`~qiskit_addon_hgle.optimizers.dfo.DFOParams`'s
+            field of the same name. ``None`` (default) disables this
+            entirely.
     """
 
     initial_radius: float = 1.0
@@ -55,6 +62,7 @@ class DFOConfig:
     func_tol: float = 1e-10
     gradient_tol: float = 1e-4
     max_iterations: int = 1000
+    stop_callback: Callable[[], bool] | None = None
 
     def to_dfo_params(self) -> DFOParams:
         """Convert to DFOParams for the underlying algorithm."""
@@ -70,6 +78,7 @@ class DFOConfig:
             tol_f=self.func_tol,
             tol_norm_g=self.gradient_tol,
             maxfev=self.max_iterations,
+            stop_callback=self.stop_callback,
         )
 
 
@@ -151,7 +160,7 @@ class DFOTrustRegion:
             track_history=track_history,
         )
 
-        converged = (
+        converged = not result.stopped_early and (
             result.delta < params.tol_delta or result.iteration < params.maxfev - 1
         )
 

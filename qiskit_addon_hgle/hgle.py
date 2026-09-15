@@ -15,6 +15,7 @@ from qiskit_algorithms.optimizers import SPSA
 from .adaptive import AdaptiveConfig, AdaptiveHGLE
 from .crvg_trust_region import CRVGConfig, CRVGTrustRegion
 from .diagnostics import HESDiagnostics
+from .qfi_trust_region import QFIConfig, QFITrustRegion
 from .sampler import HGLEConfig, HGLESampler
 from .trust_region import HGLETrustRegion, TrustRegionConfig
 
@@ -72,6 +73,10 @@ class HGLE:
             - "adaptive": AdaptiveHGLE with auto-configuration
             - "crvg": SPIDER/STORM-style recursive variance-reduced gradient
               trust region (see CRVGTrustRegion)
+            - "qfi-trust-region": Quantum-Fisher-Information-shaped trust
+              region (see QFITrustRegion); builds an exact per-axis
+              sinusoid model and constrains steps to an ellipsoid defined
+              by the QFI matrix rather than a Euclidean ball
             - "spsa": qiskit_algorithms.optimizers.SPSA (simultaneous
               perturbation stochastic approximation), tuned via
               optimizer_options (e.g. {"learning_rate": ..., "perturbation":
@@ -83,6 +88,8 @@ class HGLE:
         adaptive_config: Configuration for AdaptiveHGLE (if adaptive).
         trust_region_config: Configuration for trust-region optimizer.
         crvg_config: Configuration for the CRVG optimizer (if optimizer="crvg").
+        qfi_config: Configuration for the QFI trust-region optimizer (if
+            optimizer="qfi-trust-region").
         optimizer_options: Options passed to scipy.optimize.minimize. If not provided,
             sensible defaults are used based on the optimizer method.
         bounds: Parameter bounds as sequence of (min, max) tuples. Supported by
@@ -126,6 +133,7 @@ class HGLE:
         adaptive_config: AdaptiveConfig | None = None,
         trust_region_config: TrustRegionConfig | None = None,
         crvg_config: CRVGConfig | None = None,
+        qfi_config: QFIConfig | None = None,
         optimizer_options: dict[str, Any] | None = None,
         bounds: Sequence[tuple[float, float]] | None = None,
         initial_point: NDArray[np.float64] | None = None,
@@ -137,6 +145,7 @@ class HGLE:
         self._adaptive_config = adaptive_config
         self._trust_region_config = trust_region_config or TrustRegionConfig()
         self._crvg_config = crvg_config or CRVGConfig()
+        self._qfi_config = qfi_config or QFIConfig()
         self._optimizer_options = optimizer_options
         self._bounds = bounds
         self._initial_point = initial_point
@@ -148,6 +157,8 @@ class HGLE:
                 self._optimizer = optimizer
             elif optimizer.lower() == "crvg":
                 self._optimizer = "crvg"
+            elif optimizer.lower() == "qfi-trust-region":
+                self._optimizer = "qfi-trust-region"
             elif optimizer.lower() == "spsa":
                 self._optimizer = "spsa"
             else:
@@ -163,8 +174,8 @@ class HGLE:
                 else:
                     raise ValueError(
                         f"Unknown optimizer: {optimizer}. Supported optimizers are: "
-                        f"'adaptive', 'trust-region', 'crvg', 'spsa', or scipy methods: "
-                        f"{sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
+                        f"'adaptive', 'trust-region', 'crvg', 'qfi-trust-region', 'spsa', "
+                        f"or scipy methods: {sorted(SUPPORTED_SCIPY_OPTIMIZERS)}"
                     )
         else:
             self._optimizer = optimizer
@@ -216,6 +227,7 @@ class HGLE:
             use_trust_region = self._optimizer == "trust-region"
 
         use_crvg = self._optimizer == "crvg"
+        use_qfi_trust_region = self._optimizer == "qfi-trust-region"
         use_spsa = self._optimizer == "spsa"
 
         if use_trust_region:
@@ -226,6 +238,17 @@ class HGLE:
         elif use_crvg:
             crvg_optimizer = CRVGTrustRegion(objective, n_params, self._crvg_config)
             opt_result = crvg_optimizer.minimize(x0, track_history=True)
+            optimal_point = opt_result.optimal_params
+            optimal_value = opt_result.optimal_value
+        elif use_qfi_trust_region:
+            qfi_optimizer = QFITrustRegion(
+                objective,
+                n_params,
+                self._qfi_config,
+                ansatz=self._ansatz,
+                sampler=self._sampler,
+            )
+            opt_result = qfi_optimizer.minimize(x0, track_history=True)
             optimal_point = opt_result.optimal_params
             optimal_value = opt_result.optimal_value
         elif use_spsa:

@@ -26,7 +26,15 @@ Example:
     >>> print(f"Energy: {result.eigenvalue:.4f}")
 """
 
-from .adaptive import AdaptiveConfig, AdaptiveHGLE
+from .adaptive import (
+    AdaptiveConfig,
+    AdaptiveHGLE,
+    CELAdaptiveHGLE,
+    CELConfig,
+    CELRetuneConfig,
+    CELRetuneResult,
+    run_with_cel_retuning,
+)
 from .linalg import get_svd_backend, is_gpu_available, safe_svd
 from .compression import (
     CompressionResult,
@@ -114,6 +122,8 @@ from .transpilation import (
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 from .dfo_trust_region import DFOConfig, DFOTrustRegion
 from .crvg_trust_region import CRVGConfig, CRVGTrustRegion, crvg_minimize
+from .qfi_trust_region import AxisModelMismatchError, QFIConfig, QFITrustRegion
+from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
 __all__ = [
     # Linear Algebra Utilities (GPU-accelerated SVD)
@@ -154,6 +164,11 @@ __all__ = [
     # Layer 3: Adaptive HGLE
     "AdaptiveHGLE",
     "AdaptiveConfig",
+    "CELAdaptiveHGLE",
+    "CELConfig",
+    "CELRetuneConfig",
+    "CELRetuneResult",
+    "run_with_cel_retuning",
     # Layer 4: Algorithm Interface
     "HGLE",
     "HGLEResult",
@@ -168,6 +183,12 @@ __all__ = [
     "CRVGTrustRegion",
     "CRVGConfig",
     "crvg_minimize",
+    # QFI Trust-Region Optimizer
+    "QFITrustRegion",
+    "QFIConfig",
+    "AxisModelMismatchError",
+    "qfi_lincomb_qgt",
+    "qfi_manual_overlap",
     # Compression Strategies
     "CompressionStrategy",
     "LeverageCompression",

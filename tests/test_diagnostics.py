@@ -326,8 +326,13 @@ class TestComputeHES:
             expected_hes = np.exp(log_hes)
             assert np.isclose(diag.hes, expected_hes, rtol=0.01)
 
-    def test_zero_component_gives_zero_hes(self):
-        """Test that any zero component gives HES = 0."""
+    def test_degenerate_components_drive_hes_near_zero(self):
+        """Several near-zero components should drive HES close to 0 via the
+        geometric mean itself, continuously -- not snap to exactly 0 via a
+        discontinuous override (that discontinuity made HES un-usable as a
+        smooth retuning signal: a point one ULP away from perfectly
+        degenerate scored identically to a point that was mildly
+        degenerate)."""
         A = np.zeros((10, 5))
         energies = np.ones(10)
         counts = np.ones(10)
@@ -335,7 +340,45 @@ class TestComputeHES:
 
         diag = compute_hes(A, energies, counts, coefficients)
 
-        assert diag.hes == 0.0
+        assert diag.hes < 0.01
+        assert diag.hes >= 0.0
+
+    def test_hes_is_continuous_when_one_component_is_zero(self):
+        """A sample with EDS/WCS exactly 0 but SCS/SSS high (e.g. a
+        product-state pilot measurement: every shot returns the same
+        energy, so EDS=WCS=0, yet the feature matrix is still trivially
+        low-rank and subspace-stable) must not collapse to exactly the
+        same HES as a sample where every component is degenerate. Before
+        this fix, both cases hit the same hard `hes = 0.0` override and
+        were indistinguishable; the composite score should instead reflect
+        that two of the four components are still informative."""
+        rng = np.random.default_rng(0)
+        # Rank-1 feature matrix (a single dominant direction plus tiny
+        # noise) -- trivially compressible/stable, so SCS and SSS stay
+        # high, mirroring the real degenerate case this test is modeling:
+        # a product-state pilot measurement's feature matrix is likewise
+        # near rank-1 even though its energies carry no spread.
+        u = rng.standard_normal((50, 1))
+        v = rng.standard_normal((1, 10))
+        A = u @ v + 1e-6 * rng.standard_normal((50, 10))
+        counts = np.ones(50)
+
+        # All shots see the identical energy -> EDS=0 (e_std=0), WCS also
+        # degenerates (constant-energy Boltzmann weights -> point mass).
+        energies_degenerate = np.full(50, 3.0)
+        diag_one_component_family_zero = compute_hes(A, energies_degenerate, counts, np.ones(10))
+
+        # Fully degenerate on every axis (SCS/SSS collapse too, since A
+        # itself is all-zero).
+        diag_fully_degenerate = compute_hes(
+            np.zeros((50, 10)), energies_degenerate, counts, np.ones(10)
+        )
+
+        assert diag_one_component_family_zero.scs > 0.5
+        assert diag_one_component_family_zero.sss > 0.5
+        # A case with two informative components should score strictly
+        # higher than a case where every component is degenerate.
+        assert diag_one_component_family_zero.hes > diag_fully_degenerate.hes
 
     def test_with_custom_tau(self):
         """Test compute_hes with custom tau."""

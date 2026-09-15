@@ -445,6 +445,45 @@ class TestWarmstartIntegration:
         assert hgle.eval_count == 3
         assert all(isinstance(r.energy, float) for r in [result1, result2, result3])
 
+    def test_warmstart_reuse_reachable_via_hgle_sampler(self, simple_setup, monkeypatch):
+        """Test that should_reuse/get_reweighted_samples are actually invoked
+        through the real HGLESampler.evaluate() call path (prepare_evaluation
+        -> context dict -> merge_warmstart_samples), not only when called
+        directly on the handler. This is the seam the unit tests above (which
+        call handler.on_samples_collected directly) do not exercise.
+
+        Regression guard: `on_prepare` previously never populated
+        `ctx.extra["should_reuse"]` (only the unreachable `on_samples_collected`
+        did), so the pipeline's precomputed `context["should_reuse"]` passed to
+        `sampler.py`'s merge guard was always False -- every evaluation
+        silently ran as if warmstart were absent, regardless of config.
+        `n_reuses` itself can't be asserted after evaluate() returns: it is
+        reset to 0 by the same call's own end-of-evaluation `cache_samples`
+        (which stores the fresh samples for the *next* call), so the actual
+        merge call is counted here via a wrapped method instead.
+        """
+        sampler, ansatz, cost_op = simple_setup
+        config = HGLEConfig(
+            n_samples=256,
+            warmstart=WarmstartConfig(min_effective_samples=1),
+        )
+        hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
+        handler = hgle._pipeline._warmstart
+
+        reuse_calls = []
+        orig_get_reweighted = handler.get_reweighted_samples
+        monkeypatch.setattr(
+            handler,
+            "get_reweighted_samples",
+            lambda *a, **kw: reuse_calls.append(1) or orig_get_reweighted(*a, **kw),
+        )
+
+        hgle.evaluate(np.array([0.5, 0.3]))
+        assert len(reuse_calls) == 0  # no cache yet on first call
+
+        hgle.evaluate(np.array([0.5, 0.3]))  # identical params -> trivially reusable
+        assert len(reuse_calls) == 1
+
     def test_warmstart_large_param_change_no_reuse(self, simple_setup):
         """Test that large parameter changes don't reuse (low effective samples)."""
         sampler, ansatz, cost_op = simple_setup

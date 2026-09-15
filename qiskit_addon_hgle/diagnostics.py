@@ -322,16 +322,21 @@ def compute_hes(
 
     total_weight = weights_eds + weights_scs + weights_wcs + weights_sss
 
-    eps = 1e-10
+    # Floor used only to keep log() finite; deliberately larger than machine
+    # epsilon so a single near-zero component drives HES steeply toward 0
+    # *continuously* in log-space rather than the composite score jumping
+    # discontinuously to exactly 0 the moment any one component underflows
+    # a hard-zero guard. A truly degenerate sample (several components at
+    # or near 0, e.g. a constant-energy product-state measurement) still
+    # lands at ~0 through the geometric mean itself -- no separate override
+    # is needed for that case.
+    floor = 1e-3
     log_hes = (
-        weights_eds * np.log(max(eds, eps))
-        + weights_scs * np.log(max(scs, eps))
-        + weights_wcs * np.log(max(wcs, eps))
-        + weights_sss * np.log(max(sss, eps))
+        weights_eds * np.log(max(eds, floor))
+        + weights_scs * np.log(max(scs, floor))
+        + weights_wcs * np.log(max(wcs, floor))
+        + weights_sss * np.log(max(sss, floor))
     ) / total_weight
     hes = float(np.exp(log_hes))
-
-    if eds < eps or scs < eps or wcs < eps or sss < eps:
-        hes = 0.0
 
     return HESDiagnostics(eds=eds, scs=scs, wcs=wcs, sss=sss, hes=hes)
