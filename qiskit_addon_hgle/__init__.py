@@ -61,8 +61,8 @@ from .features import (
 from .features_higher_order import (
     build_higher_order_features,
     build_higher_order_features_with_counts,
-    compute_higher_order_energy,
     extract_higher_order_structure,
+    compute_higher_order_energy,
     get_hamiltonian_locality,
     is_ising_hamiltonian,
 )
@@ -70,45 +70,11 @@ from .direct_aer_sampler import DirectAerSamplerAdapter
 from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
-    AdaptiveMultiFidelityCompression,
-    AdaptiveMultiFidelityConfig,
-    AdaptiveRankCompression,
-    AdaptiveShotsConfig,
-    CachedCompression,
     CompressionStrategy,
     DirectCompression,
-    LayerCollapseConfig,
     LeverageCompression,
-    ParityBasisCompression,
-    SurrogateConfig,
-    WarmstartConfig,
 )
-from .diagnostics_multi_fidelity import (
-    MultiFidelityDiagnostics,
-    compute_cqs,
-    compute_css,
-    compute_ees,
-    compute_lss,
-    compute_multi_fidelity_diagnostics,
-    compute_vrs,
-    compute_weights_from_css,
-)
-from .policies import (
-    CSSWeightPolicy,
-    FixedWeightPolicy,
-    PolicyInput,
-    PolicyOutput,
-    WeightPolicy,
-)
-from .scorers import (
-    BDSScorer,
-    CQSScorer,
-    DiagnosticScorer,
-    EESScorer,
-    LSSScorer,
-    VRSScorer,
-)
-from .systems import LABSSystem, MarketSplitSystem, MaxCutSystem, MISSystem, SystemDefinition
+from .systems import LABSSystem, MaxCutSystem, MISSystem, SystemDefinition
 from .transpilation import (
     HAS_ANNOTATED_ANSATZ,
     HAS_QOPT_BEST_PRACTICES,
@@ -121,7 +87,6 @@ from .transpilation import (
 )
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 from .dfo_trust_region import DFOConfig, DFOTrustRegion
-from .crvg_trust_region import CRVGConfig, CRVGTrustRegion, crvg_minimize
 from .qfi_trust_region import AxisModelMismatchError, QFIConfig, QFITrustRegion
 from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
@@ -179,10 +144,6 @@ __all__ = [
     # DFO Trust-Region Optimizer
     "DFOTrustRegion",
     "DFOConfig",
-    # CRVG Optimizer
-    "CRVGTrustRegion",
-    "CRVGConfig",
-    "crvg_minimize",
     # QFI Trust-Region Optimizer
     "QFITrustRegion",
     "QFIConfig",
@@ -192,45 +153,12 @@ __all__ = [
     # Compression Strategies
     "CompressionStrategy",
     "LeverageCompression",
-    "AdaptiveRankCompression",
-    "CachedCompression",
-    "ParityBasisCompression",
     "DirectCompression",
-    "AdaptiveMultiFidelityCompression",
-    # Strategy Configuration Classes
-    "WarmstartConfig",
-    "LayerCollapseConfig",
-    "SurrogateConfig",
-    "AdaptiveShotsConfig",
-    "AdaptiveMultiFidelityConfig",
-    # Multi-Fidelity Diagnostics
-    "MultiFidelityDiagnostics",
-    "compute_cqs",
-    "compute_vrs",
-    "compute_lss",
-    "compute_ees",
-    "compute_css",
-    "compute_weights_from_css",
-    "compute_multi_fidelity_diagnostics",
-    # Weight Policies
-    "WeightPolicy",
-    "PolicyInput",
-    "PolicyOutput",
-    "CSSWeightPolicy",
-    "FixedWeightPolicy",
-    # Diagnostic Scorers
-    "DiagnosticScorer",
-    "CQSScorer",
-    "VRSScorer",
-    "BDSScorer",
-    "EESScorer",
-    "LSSScorer",
     # Problem-Specific Systems
     "SystemDefinition",
     "MaxCutSystem",
     "MISSystem",
     "LABSSystem",
-    "MarketSplitSystem",
     # Transpilation Utilities
     "HAS_QOPT_BEST_PRACTICES",
     "HAS_ANNOTATED_ANSATZ",

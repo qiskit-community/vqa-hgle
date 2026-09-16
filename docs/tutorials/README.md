@@ -7,9 +7,7 @@ This directory contains tutorials for using qiskit-addon-hgle.
 | Tutorial | Description |
 |----------|-------------|
 | [Getting Started](getting_started.md) | Basic introduction to HGLE |
-| [Composable Strategies](composable_strategies.md) | Using Warmstart, Surrogate, and other strategies |
-| [Trust-Region Optimization](trust_region.md) | Using HGLE with trust-region optimizers |
-| [Large Systems](large_systems.md) | Tips for scaling to 12+ qubit systems |
+| [Trust-Region Optimization](trust_region.md) | Using HGLE with trust-region optimizers (HGLETrustRegion, DFOTrustRegion, QFITrustRegion) |
 
 ## Prerequisites
 
@@ -17,14 +15,9 @@ This directory contains tutorials for using qiskit-addon-hgle.
 pip install qiskit-addon-hgle
 ```
 
-For large system tutorials:
+For larger systems (AerSampler):
 ```bash
 pip install qiskit-aer
-```
-
-For surrogate strategy:
-```bash
-pip install scikit-learn
 ```
 
 ## Quick Start
@@ -46,7 +39,7 @@ print(f"Energy: {result.eigenvalue:.4f}")
 
 ## Additional Resources
 
-- [API Reference](https://qiskit-community.github.io/qiskit-addon-hgle/)
-- [Design Document](../../qiskit_addon_hgle_design.md)
-- [Custom Strategies Guide](../guides/custom_strategies.md)
-- [Experiment Benchmarks](../../experiments/README.md)
+- [Architecture Documentation](../architecture/README.md) - Detailed module-by-module code documentation
+- [Guides](../guides/) - Task-oriented how-to guides
+- [examples/](../../examples/) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
+- [README.md](../../README.md) - Project overview, installation, and quick start

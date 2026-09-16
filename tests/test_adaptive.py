@@ -173,6 +173,78 @@ class TestAdaptiveHGLE:
 
         assert adaptive.hgle_sampler is not None
 
+    def test_eval_count_zero_before_init(self, simple_setup):
+        """Test eval_count is 0 before pilot sampling has run."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        assert adaptive.eval_count == 0
+
+    def test_history_empty_before_init(self, simple_setup):
+        """Test history is empty before pilot sampling has run."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        assert adaptive.history == []
+
+
+class TestAdaptiveHGLEGradient:
+    """Tests for AdaptiveHGLE.gradient, before and after initialization."""
+
+    @pytest.fixture
+    def simple_setup(self):
+        cost_op = create_test_problem(3)
+        ansatz = QAOAAnsatz(cost_op, reps=1)
+        sampler = StatevectorSampler()
+        return sampler, ansatz, cost_op
+
+    def test_gradient_after_init_delegates_to_sampler(self, simple_setup):
+        """After initialization, gradient should delegate to the HGLESampler."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+        adaptive(np.array([0.5, 0.5]))
+
+        grad = adaptive.gradient(np.array([0.5, 0.5]), method="param-shift")
+
+        assert grad.shape == (2,)
+
+    def test_gradient_before_init_param_shift_fallback(self, simple_setup):
+        """Before initialization, param-shift falls back to a central-difference loop."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        assert not adaptive.is_initialized
+        grad = adaptive.gradient(np.array([0.5, 0.5]), method="param-shift")
+
+        assert grad.shape == (2,)
+        assert adaptive.is_initialized
+
+    def test_gradient_before_init_central(self, simple_setup):
+        """Before initialization, central finite differences should work."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        grad = adaptive.gradient(np.array([0.5, 0.5]), epsilon=1e-3, method="central")
+
+        assert grad.shape == (2,)
+
+    def test_gradient_before_init_forward(self, simple_setup):
+        """Before initialization, forward finite differences should work."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        grad = adaptive.gradient(np.array([0.5, 0.5]), epsilon=1e-3, method="forward")
+
+        assert grad.shape == (2,)
+
+    def test_gradient_before_init_unknown_method_raises(self, simple_setup):
+        """An unknown gradient method should raise before initialization too."""
+        sampler, ansatz, cost_op = simple_setup
+        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
+
+        with pytest.raises(ValueError, match="Unknown gradient method"):
+            adaptive.gradient(np.array([0.5, 0.5]), method="bogus")
+
 
 class TestAdaptiveHGLEWithOptimizer:
     """Tests for using AdaptiveHGLE with scipy optimizer."""
@@ -197,143 +269,6 @@ class TestAdaptiveHGLEWithOptimizer:
 
         assert result.x is not None
         assert adaptive.is_initialized
-
-
-class TestAdaptiveHGLEMultiFidelity:
-    """Test AdaptiveHGLE with multi-fidelity compression."""
-
-    def test_use_multi_fidelity_flag(self):
-        """use_multi_fidelity=True should use AdaptiveMultiFidelityCompression."""
-        from qiskit_addon_hgle import AdaptiveConfig, AdaptiveMultiFidelityConfig
-        from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
-
-        config = AdaptiveConfig(
-            use_multi_fidelity=True,
-            multi_fidelity_config=AdaptiveMultiFidelityConfig(
-                initial_weights=(0.4, 0.3, 0.3),
-            ),
-        )
-
-        # Build the test infrastructure
-        import numpy as np
-        from qiskit.circuit.library import QAOAAnsatz
-        from qiskit.primitives import StatevectorSampler
-        from qiskit.quantum_info import SparsePauliOp
-
-        n_qubits = 4
-        cost_op = SparsePauliOp.from_list([
-            ("IIII", 2.0),
-            ("ZZII", -0.5),
-            ("IZZI", -0.5),
-            ("IIZZ", -0.5),
-            ("ZIIZ", -0.5),
-        ])
-        ansatz = QAOAAnsatz(cost_op, reps=1)
-        sampler = StatevectorSampler()
-
-        from qiskit_addon_hgle import AdaptiveHGLE
-        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op, config=config)
-
-        params = np.array([0.5, 0.5])
-        _ = adaptive.evaluate(params)
-
-        # Check that multi-fidelity strategy is used
-        assert isinstance(adaptive._hgle_sampler._strategy, AdaptiveMultiFidelityCompression)
-
-    def test_multi_fidelity_weights_evolve(self):
-        """Weights should evolve when using multi-fidelity with AdaptiveHGLE."""
-        from qiskit_addon_hgle import AdaptiveConfig, AdaptiveMultiFidelityConfig
-
-        config = AdaptiveConfig(
-            use_multi_fidelity=True,
-            multi_fidelity_config=AdaptiveMultiFidelityConfig(
-                initial_weights=(0.5, 0.3, 0.2),
-                total_budget=10,
-            ),
-        )
-
-        import numpy as np
-        from qiskit.circuit.library import QAOAAnsatz
-        from qiskit.primitives import StatevectorSampler
-        from qiskit.quantum_info import SparsePauliOp
-
-        n_qubits = 4
-        cost_op = SparsePauliOp.from_list([
-            ("IIII", 2.0),
-            ("ZZII", -0.5),
-            ("IZZI", -0.5),
-            ("IIZZ", -0.5),
-            ("ZIIZ", -0.5),
-        ])
-        ansatz = QAOAAnsatz(cost_op, reps=1)
-        sampler = StatevectorSampler()
-
-        from qiskit_addon_hgle import AdaptiveHGLE
-        adaptive = AdaptiveHGLE(sampler, ansatz, cost_op, config=config)
-
-        params = np.array([0.5, 0.5])
-        _ = adaptive.evaluate(params)
-
-        initial_weights = adaptive._hgle_sampler._strategy.weights
-
-        # Run several evaluations with context updates
-        for i in range(5):
-            adaptive._hgle_sampler._strategy.set_context(iteration=i, total_budget=10)
-            _ = adaptive.evaluate(params + np.random.randn(2) * 0.1)
-
-        final_weights = adaptive._hgle_sampler._strategy.weights
-
-        # Weights should change over iterations
-        assert initial_weights != final_weights
-
-    def _build_adaptive(self, config):
-        """Build a small AdaptiveHGLE instance for direct _tuned_config testing."""
-        cost_op = SparsePauliOp.from_list([
-            ("IIII", 2.0),
-            ("ZZII", -0.5),
-            ("IZZI", -0.5),
-            ("IIZZ", -0.5),
-            ("ZIIZ", -0.5),
-        ])
-        ansatz = QAOAAnsatz(cost_op, reps=1)
-        sampler = StatevectorSampler()
-        return AdaptiveHGLE(sampler, ansatz, cost_op, config=config)
-
-    def test_tuned_config_low_wcs_sharpens_tau_boltzmann(self):
-        """Low WCS should override tau_boltzmann in the multi-fidelity tuned regime."""
-        from qiskit_addon_hgle import AdaptiveMultiFidelityConfig
-        from qiskit_addon_hgle.diagnostics import HESDiagnostics
-
-        config = AdaptiveConfig(
-            use_multi_fidelity=True,
-            multi_fidelity_config=AdaptiveMultiFidelityConfig(tau_boltzmann=1.0),
-        )
-        adaptive = self._build_adaptive(config)
-        adaptive._pilot_diagnostics = HESDiagnostics(
-            eds=0.5, scs=0.5, wcs=0.2, sss=0.5, hes=0.4
-        )
-
-        _, strategy = adaptive._tuned_config()
-
-        assert strategy.tau_boltzmann == pytest.approx(0.5)
-
-    def test_tuned_config_normal_wcs_keeps_configured_tau_boltzmann(self):
-        """tau_boltzmann should stay at the configured value when WCS is not low."""
-        from qiskit_addon_hgle import AdaptiveMultiFidelityConfig
-        from qiskit_addon_hgle.diagnostics import HESDiagnostics
-
-        config = AdaptiveConfig(
-            use_multi_fidelity=True,
-            multi_fidelity_config=AdaptiveMultiFidelityConfig(tau_boltzmann=1.0),
-        )
-        adaptive = self._build_adaptive(config)
-        adaptive._pilot_diagnostics = HESDiagnostics(
-            eds=0.5, scs=0.5, wcs=0.8, sss=0.5, hes=0.4
-        )
-
-        _, strategy = adaptive._tuned_config()
-
-        assert strategy.tau_boltzmann == pytest.approx(1.0)
 
 
 def _ry_ansatz_and_hamiltonian(n_qubits: int):

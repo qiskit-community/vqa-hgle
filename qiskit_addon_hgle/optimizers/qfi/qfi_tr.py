@@ -12,7 +12,7 @@ an ellipsoid shaped by the Quantum Fisher Information matrix ``F(theta)``
 where ``g_j = D_j`` and ``M = diag(-B_j)`` come from the per-axis sinusoid
 fits (``A_j + B_j*cos(theta_j) + D_j*sin(theta_j)``), and ``F`` is supplied
 by the caller (kept Qiskit-free here, matching the ``optimizers/`` package
-convention already used by ``dfo_tr`` and ``crvg_tr``).
+convention already used by ``dfo_tr``).
 
 Note on a known pitfall in the paper's own reference code: naively building
 ``M = diag(abs(B_j))`` silently flips the curvature sign whenever

@@ -140,10 +140,6 @@ print(f"Mean κ_r: {np.mean(hgle.kappa_history):.4f}")
 | `n_samples` | `int` | `1024` | Shots per evaluation |
 | `tau` | `float` | `1.0` | Boltzmann temperature |
 | `track_diagnostics` | `bool` | `True` | Whether to compute HES |
-| `warmstart` | `WarmstartConfig` | `None` | Sample reuse config |
-| `layer_collapse` | `LayerCollapseConfig` | `None` | Fixed layers config |
-| `surrogate` | `SurrogateConfig` | `None` | GP screening config |
-| `adaptive_shots` | `AdaptiveShotsConfig` | `None` | Shot allocation config |
 
 ## Data Class: HGLEEvaluation
 
@@ -155,7 +151,7 @@ print(f"Mean κ_r: {np.mean(hgle.kappa_history):.4f}")
 | `compression` | `CompressionResult` | Full compression details |
 | `diagnostics` | `HESDiagnostics \| None` | HES scores |
 | `counts` | `dict[str, int]` | Raw measurement counts |
-| `is_surrogate_prediction` | `bool` | Whether surrogate was used |
+| `raw_mean_energy` | `float` | Uncompressed sample-mean energy |
 
 ## Navigation
 

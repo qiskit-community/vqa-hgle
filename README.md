@@ -2,7 +2,7 @@
 
 **Hamiltonian-Guided Leverage Embedding (HGLE)** for QAOA parameter optimization.
 
-HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface.
+HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA and other variational algorithms. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface, plus a family of trust-region optimizers.
 
 ## Installation
 
@@ -43,21 +43,13 @@ uv run pytest tests/
 git clone https://github.ibm.com/algorithmdiscovery/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
-# Option 1: Using requirements files
-pip install -r requirements.txt
 pip install -e .
 
-# Option 2: Using optional dependencies
+# With optional dependencies
 pip install -e ".[dev]"
 ```
 
-### Requirements Files (for pip)
-
-| File | Purpose | Usage |
-|------|---------|-------|
-| `requirements.txt` | Core dependencies | `pip install -r requirements.txt` |
-| `requirements-dev.txt` | Development + testing | `pip install -r requirements-dev.txt` |
-| `requirements-aer.txt` | Core + Aer simulator | `pip install -r requirements-aer.txt` |
+Core dependencies and optional extras are declared in `pyproject.toml`.
 
 ### Optional Dependencies
 
@@ -66,11 +58,10 @@ pip install -e ".[dev]"
 | `aer` | Qiskit Aer simulator | `pip install -e ".[aer]"` or `uv sync --extra aer` |
 | `runtime` | IBM Quantum Runtime | `pip install -e ".[runtime]"` or `uv sync --extra runtime` |
 | `dev` | Development + testing | `pip install -e ".[dev]"` or `uv sync --extra dev` |
-| `surrogate` | Surrogate model support | `pip install -e ".[surrogate]"` or `uv sync --extra surrogate` |
 
 ```bash
 # Install all optional dependencies
-pip install -e ".[dev,aer,runtime,surrogate]"
+pip install -e ".[dev,aer,runtime]"
 # or with uv
 uv sync --all-extras
 ```
@@ -148,6 +139,23 @@ diag = compute_hes(A, E, counts_array, coefficients)
 print(f"HES: {diag.hes:.2f}, regime: {diag.regime}")
 ```
 
+### Problem Types
+
+Beyond MaxCut, HGLE ships structured problem definitions for:
+
+- **MaxCut** (`MaxCutSystem`) — maximum cut on a weighted graph.
+- **MIS** (`MISSystem`) — Maximum Independent Set, via a penalty-based QUBO Hamiltonian.
+- **LABS** (`LABSSystem`) — Low Autocorrelation Binary Sequences, which requires higher-order (up to 4-body ZZZZ) Hamiltonian terms; `HGLESampler` auto-detects these.
+
+```python
+from qiskit_addon_hgle.systems import MaxCutSystem, MISSystem, LABSSystem
+
+mis = MISSystem(n_qubits=4, edges=[(0, 1), (1, 2), (2, 3), (3, 0)])
+cost_op = mis.get_hamiltonian()
+```
+
+See [examples/mis_example.py](examples/mis_example.py) and [examples/labs_example.py](examples/labs_example.py).
+
 ## Architecture
 
 ```
@@ -177,7 +185,7 @@ HGLE Effectiveness Score (HES) predicts how well HGLE will perform:
 | ≥ 0.5 | Standard | Default configuration works well |
 | [0.35, 0.5) | Tuned | Apply component-specific fixes |
 | [0.25, 0.35) | Aggressive | Increase samples, adjust rank |
-| < 0.25 | Alternative | Consider neural surrogate or direct gradient |
+| < 0.25 | Alternative | Consider a trust-region optimizer or direct gradient |
 
 ## Backend Compatibility
 
@@ -318,120 +326,13 @@ Features when `qopt-best-practices` is installed:
 
 The module gracefully degrades to standard Qiskit transpilation when the optional package is not installed.
 
-## Composable Strategies
-
-HGLE supports composable strategies that can be combined to optimize different aspects of the evaluation pipeline:
-
-```python
-from qiskit_addon_hgle import (
-    HGLESampler,
-    HGLEConfig,
-    WarmstartConfig,
-    LayerCollapseConfig,
-    SurrogateConfig,
-    AdaptiveShotsConfig,
-)
-
-# Combine multiple strategies
-config = HGLEConfig(
-    n_samples=1024,
-    warmstart=WarmstartConfig(reuse_fraction=0.5),
-    layer_collapse=LayerCollapseConfig(n_collapse=1),
-    surrogate=SurrogateConfig(threshold=0.1),
-    adaptive_shots=AdaptiveShotsConfig(weight_by="energy_deviation"),
-)
-
-hgle = HGLESampler(sampler, ansatz, cost_op, config=config)
-```
-
-| Strategy | Purpose | Benefit |
-|----------|---------|---------|
-| **Warmstart** | Reuse samples via importance sampling | Reduces variance (~38% reduction) |
-| **Layer Collapse** | Fix early QAOA layers to universal values | Reduces parameter dimension |
-| **Surrogate** | GP-based probe screening | Reduces quantum evaluations (~65%) |
-| **Adaptive Shots** | Importance-weighted samples | More stable energy estimates |
-| **Multi-Fidelity** | Adaptive compression combining SVD, Parity-Basis, Direct | Balances bias-variance tradeoff |
-
-See [docs/guides/custom_strategies.md](docs/guides/custom_strategies.md) for creating your own strategies.
-
-### Multi-Fidelity Compression
-
-The adaptive multi-fidelity strategy dynamically combines three compression approaches:
-
-```python
-from qiskit_addon_hgle import (
-    HGLESampler,
-    HGLEConfig,
-    AdaptiveMultiFidelityConfig,
-)
-from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
-
-# Configure multi-fidelity compression
-config = HGLEConfig(
-    n_samples=1024,
-    multi_fidelity=AdaptiveMultiFidelityConfig(
-        initial_weights=(0.5, 0.3, 0.2),  # (SVD, Parity-Basis, Direct)
-        total_budget=100,                  # Expected optimization iterations
-    ),
-)
-
-# Create strategy and sampler
-strategy = AdaptiveMultiFidelityCompression(
-    initial_weights=(0.5, 0.3, 0.2),
-    svd_rank=10,
-)
-hgle = HGLESampler(sampler, ansatz, cost_op, config=config, strategy=strategy)
-```
-
-**How it works:**
-
-The affine combination estimator computes: `E_aff = α₁·E_SVD + α₂·E_PB + α₃·E_Direct`
-
-Weights adapt based on optimization phase:
-- **Early (exploration):** Higher α₁ (SVD) for variance reduction
-- **Late (exploitation):** Higher α₃ (Direct) for unbiased estimates
-- **Rugged landscapes:** Boosts high-fidelity strategies
-
-| Component | Description | Bias | Variance |
-|-----------|-------------|------|----------|
-| SVD (LeverageCompression) | Compressed via leverage scores | Medium | Low |
-| Parity-Basis | Exact Hamiltonian structure | Low | Medium |
-| Direct | No compression, sample mean | Zero | High |
-
-### Custom Weight Policies
-
-The multi-fidelity strategy uses a decoupled policy architecture, enabling custom weight adaptation:
-
-```python
-from qiskit_addon_hgle.policies import CSSWeightPolicy, FixedWeightPolicy
-from qiskit_addon_hgle.scorers import CQSScorer, VRSScorer, BDSScorer, EESScorer
-
-# Default CSS policy with bias detection (for irregular topologies)
-policy = CSSWeightPolicy(
-    tau_css=1.0,
-    enable_bds=True,  # Enable bias detection for Heavy Hex, etc.
-)
-
-# Or use fixed weights for baselines
-policy = FixedWeightPolicy.uniform()  # Equal weights
-policy = FixedWeightPolicy.svd_only()  # SVD only
-
-# Create strategy with custom policy
-strategy = AdaptiveMultiFidelityCompression(policy=policy)
-```
-
-Available scorers for building custom policies:
-- `CQSScorer`: Compression Quality Score (1 - κ_r)
-- `VRSScorer`: Variance Reduction Score (σ_D² / σ_i²)
-- `BDSScorer`: Bias Detection Score (for irregular graph topologies)
-- `EESScorer`: Exploration-Exploitation Score (optimization phase)
-- `LSSScorer`: Landscape Smoothness Score (gradient consistency)
-
 ## Trust-Region Optimizers
 
-HGLE provides two trust-region optimizers designed for derivative-free QAOA optimization:
+HGLE provides three trust-region optimizers that share a common `minimize(x0)` interface and are drop-in alternatives to `scipy.optimize.minimize`.
 
 ### HGLETrustRegion (Simple)
+
+A probe-based quadratic-model trust-region method with a dogleg step, applicable to any black-box objective (including QAOA):
 
 ```python
 from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
@@ -443,7 +344,7 @@ result = optimizer.minimize(x0)
 
 ### DFOTrustRegion (Advanced)
 
-Based on the Conn-Scheinberg-Vicente algorithm with Frobenius norm minimization:
+Based on the Conn-Scheinberg-Vicente derivative-free optimization algorithm with Frobenius norm minimization; also applicable to any black-box objective (including QAOA):
 
 ```python
 from qiskit_addon_hgle import DFOTrustRegion, DFOConfig
@@ -458,43 +359,46 @@ result = optimizer.minimize(x0)
 - Eigenvalue-based subproblem solver (handles indefinite Hessians)
 - Better sample set geometry management
 
+This algorithm is adapted from Conn, Scheinberg, and Vicente, *Introduction to Derivative-Free Optimization* (SIAM, 2009); see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for attribution.
+
+### QFITrustRegion (Ansatz-Aware)
+
+Shapes its trust region using the ansatz's Quantum Fisher Information (QFI) matrix combined with an exact per-axis sinusoid fit `C(theta) = A + B*cos(theta) + D*sin(theta)`. This gives faster convergence than the black-box optimizers above, but **requires every parameter to enter the circuit through exactly one native rotation gate** (e.g. a layer of per-qubit `RY`/`RZ` gates) — it is **not** compatible with `QAOAAnsatz`, whose shared mixer/cost angles violate that assumption:
+
+```python
+from qiskit_addon_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
+
+# ansatz/sampler auto-detected from an HGLESampler objective
+config = QFIConfig(max_iterations=30, qfi_method="lincomb_qgt")
+optimizer = QFITrustRegion(hgle_sampler, n_params=ansatz.num_parameters, config=config)
+result = optimizer.minimize(x0)
+```
+
+See [examples/qfi_trust_region_basic.py](examples/qfi_trust_region_basic.py) and [docs/tutorials/trust_region.md](docs/tutorials/trust_region.md) for a full walkthrough, including the `check_axis_model` guard that raises `AxisModelMismatchError` when the ansatz violates the one-sinusoid-per-axis assumption.
+
 ## Compression Strategies
 
 HGLE supports multiple compression strategies that can be selected based on your needs:
 
 ```python
-from qiskit_addon_hgle import HGLESampler, CompressionResult
+from qiskit_addon_hgle import HGLESampler
 from qiskit_addon_hgle.strategies import (
-    LeverageCompression,        # SVD-based (default)
-    AdaptiveRankCompression,    # VC-adaptive rank selection
-    ParityBasisCompression,     # Fixed Walsh-Hadamard basis
-    CachedCompression,          # SVD caching for efficiency
+    LeverageCompression,  # SVD-based (default)
+    DirectCompression,    # No compression, sample mean
 )
 
 # Default: SVD-based leverage compression
 hgle = HGLESampler(sampler, ansatz, cost_op)
 
-# VC-adaptive rank selection
-strategy = AdaptiveRankCompression(kappa_threshold=0.2)
-hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
-
-# Parity-basis: exact representation with κ_r = 0
-strategy = ParityBasisCompression(rank_mode="exact")
-hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
-
-# Parity-basis with controllable smoothing
-strategy = ParityBasisCompression(rank_mode="top_k", smoothing_rank=5)
+# Direct: unbiased sample-mean estimate, no compression
+strategy = DirectCompression()
 hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
 ```
 
 | Strategy | Description | κ_r Behavior |
 |----------|-------------|--------------|
 | `LeverageCompression` | SVD-based compression (default) | Data-dependent |
-| `AdaptiveRankCompression` | Auto-selects rank via VC analysis | Threshold-based |
-| `ParityBasisCompression` | Fixed Walsh-Hadamard basis | Exact (κ_r=0) or closed-form |
-| `CachedCompression` | Caches SVD for similar matrices | Same as Leverage |
-
-**ParityBasisCompression** exploits the exact sparsity of the Hamiltonian coefficient vector in the parity basis. At rank `r = |supp(c)|`, it achieves `κ_r = 0` exactly, independent of the sampling distribution.
+| `DirectCompression` | No compression, sample mean | Zero (unbiased) |
 
 ### Custom Strategies
 
@@ -506,66 +410,12 @@ class MyStrategy:
         return CompressionResult(...)
 ```
 
-## Benchmarks
-
-HGLE variants demonstrate significant improvements over vanilla QAOA across multiple graph topologies and sizes. All methods use p=3 QAOA layers and Powell optimizer with max 200 function evaluations.
-
-### Overall Performance (across all graph types)
-
-| Method | Mean AR | Std | Gap vs Vanilla | κ_r (residual) | Rank |
-|--------|---------|-----|----------------|----------------|------|
-| Vanilla | 58.3% | 6.2% | — | 0.000 | 36 |
-| **HGLE(SVD)** | **80.4%** | 4.3% | **+22.1%** | 0.355 | 8 |
-| HGLE(PB) | 62.1% | 7.3% | +3.8% | 0.000 | 22 |
-| AdaptiveHGLE | 72.3% | 9.0% | +14.0% | 0.063 | 29 |
-| **MF-HGLE** | **79.3%** | 4.7% | **+21.0%** | 0.114 | 8 |
-
-**Key findings:**
-- HGLE(SVD) and MF-HGLE achieve ~20-22% improvement over vanilla QAOA
-- Both maintain low variance (4-5% std) for consistent results
-- AdaptiveHGLE provides +14% improvement with self-tuning configuration
-- Fixed rank=8 compression achieves excellent bias-variance tradeoff
-
-### Performance by Graph Topology
-
-| Graph Type | Size | Vanilla AR | HGLE(SVD) AR | Gap |
-|------------|------|------------|--------------|-----|
-| 3-regular | n=12 | 55.1% | 85.6% | +30.5% |
-| 3-regular | n=16 | 51.8% | 83.6% | +31.7% |
-| 4-regular | n=12 | 57.7% | 81.9% | +24.2% |
-| 4-regular | n=16 | 62.0% | 79.8% | +17.8% |
-| Heavy-Hex | n=12 | 56.6% | 76.3% | +19.7% |
-| Heavy-Hex | n=16 | 59.6% | 73.9% | +14.3% |
-| Erdős-Rényi | n=12 | 56.9% | 82.6% | +25.6% |
-| Erdős-Rényi | n=16 | 66.6% | 79.9% | +13.4% |
-
-### Running Benchmarks
-
-```bash
-# Run comprehensive benchmark (all variants, multiple topologies)
-uv run python experiments/benchmark_hgle_comprehensive.py --seeds 3
-
-# Run variants comparison on regular graphs
-uv run python experiments/benchmark_hgle_variants.py --seeds 5
-```
-
-**Result files:**
-- `experiments/comprehensive_results.json` — Full results across topologies (3-regular, 4-regular, Heavy-Hex, Erdős-Rényi)
-- `experiments/hgle_variants_results.json` — Detailed variants comparison on random regular graphs
-
-### Approximation Ratio Calculation
-
-AR is computed as `cut_value / optimal_cut × 100`, where:
-- `cut_value = (total_weight - ⟨H⟩) / 2`
-- `⟨H⟩` is the true Hamiltonian expectation (via Estimator, not HGLE approximation)
-- `optimal_cut` is computed via brute-force enumeration
-
 ## Documentation
 
 - [API Reference](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
-- [Design Document](qiskit_addon_hgle_design.md)
-- [Compression Strategies Comparison](examples/compression_strategies_comparison.py) - Compare all strategies
+- [Guides](docs/guides/)
+- [Examples](examples/)
 
 ## Citation
 

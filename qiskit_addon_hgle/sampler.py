@@ -18,15 +18,7 @@ from .features_higher_order import (
     extract_higher_order_structure,
     get_hamiltonian_locality,
 )
-from .strategies._pipeline import _StrategyPipeline
 from .strategies.base import CompressionStrategy
-from .strategies.configs import (
-    AdaptiveMultiFidelityConfig,
-    AdaptiveShotsConfig,
-    LayerCollapseConfig,
-    SurrogateConfig,
-    WarmstartConfig,
-)
 from .strategies.leverage import LeverageCompression
 
 
@@ -68,36 +60,19 @@ def _extract_counts(pub_result) -> dict[str, int]:
 class HGLEConfig:
     """Configuration for HGLESampler.
 
-    Core settings control the basic HGLE algorithm behavior. Strategy settings
-    enable optional composable strategies that can be combined freely.
-
     Attributes:
         rank: Target compression rank (None = auto based on rank_fraction).
         rank_fraction: Fraction of features to keep if rank is None.
         n_samples: Shots per evaluation.
         tau: Boltzmann temperature for weighting.
         track_diagnostics: Whether to compute HES diagnostics.
-        warmstart: Enable sample reuse via importance sampling.
-        layer_collapse: Fix early QAOA layers to universal values.
-        surrogate: Enable GP-based probe screening.
-        adaptive_shots: Enable variance-aware shot allocation.
-        multi_fidelity: Enable adaptive multi-fidelity compression combining
-            SVD, Parity-Basis, and Direct estimation with dynamic weights.
     """
 
-    # Core settings (unchanged)
     rank: int | None = None
     rank_fraction: float = 0.5
     n_samples: int = 1024
     tau: float = 1.0
     track_diagnostics: bool = True
-
-    # Strategy settings (all default to None = disabled)
-    warmstart: WarmstartConfig | None = None
-    layer_collapse: LayerCollapseConfig | None = None
-    surrogate: SurrogateConfig | None = None
-    adaptive_shots: AdaptiveShotsConfig | None = None
-    multi_fidelity: AdaptiveMultiFidelityConfig | None = None
 
 
 @dataclass
@@ -109,28 +84,15 @@ class HGLEEvaluation:
         compression: Full compression details.
         diagnostics: HES diagnostics (if enabled).
         counts: Raw measurement counts.
-        is_surrogate_prediction: Whether this evaluation used a surrogate
-            prediction instead of actual quantum measurement.
         raw_mean_energy: Uncompressed sample-mean energy from the same
-            measurement counts, or None when this evaluation is a surrogate
-            prediction (no real samples were drawn).
-        surrogate_predicted_energy: The surrogate's predicted mean energy for
-            these params, captured at decision time, when this real
-            evaluation happens to be for the exact point the surrogate most
-            recently predicted. None otherwise (surrogate disabled, not yet
-            ready, or params don't match a pending prediction).
-        surrogate_predicted_std: The surrogate's predicted std alongside
-            surrogate_predicted_energy. None under the same conditions.
+            measurement counts.
     """
 
     energy: float
     compression: CompressionResult
     diagnostics: HESDiagnostics | None
     counts: dict[str, int]
-    is_surrogate_prediction: bool = False
     raw_mean_energy: float | None = None
-    surrogate_predicted_energy: float | None = None
-    surrogate_predicted_std: float | None = None
 
 
 class HGLESampler:
@@ -239,9 +201,6 @@ class HGLESampler:
         self._history: list[HGLEEvaluation] = []
         self._prev_params: NDArray[np.float64] | None = None
 
-        # Build internal pipeline if any strategies enabled in config
-        self._pipeline = self._build_pipeline()
-
     def __call__(self, params: NDArray[np.float64]) -> float:
         """Evaluate compressed energy (callable interface for optimizers).
 
@@ -254,22 +213,6 @@ class HGLESampler:
         result = self.evaluate(params)
         return result.energy
 
-    def _build_pipeline(self) -> _StrategyPipeline | None:
-        """Build internal pipeline if strategies are configured.
-
-        Returns:
-            Pipeline instance if any strategies are enabled, None otherwise.
-        """
-        config = self._config
-        if any([
-            config.warmstart,
-            config.layer_collapse,
-            config.surrogate,
-            config.adaptive_shots,
-        ]):
-            return _StrategyPipeline(config, self._strategy)
-        return None
-
     def evaluate(self, params: NDArray[np.float64]) -> HGLEEvaluation:
         """Full evaluation with diagnostics.
 
@@ -281,25 +224,6 @@ class HGLESampler:
         """
         self._eval_count += 1
 
-        # If no pipeline, use existing simple path (unchanged behavior)
-        if self._pipeline is None:
-            return self._evaluate_simple(params)
-
-        # With pipeline, use orchestrated path
-        return self._evaluate_with_pipeline(params)
-
-    def _evaluate_simple(self, params: NDArray[np.float64]) -> HGLEEvaluation:
-        """Original evaluation path - no strategy pipeline.
-
-        This is the existing implementation, preserved unchanged for
-        backward compatibility when no strategies are configured.
-
-        Args:
-            params: QAOA parameters.
-
-        Returns:
-            HGLEEvaluation with energy, compression details, and diagnostics.
-        """
         job = self._sampler.run(
             [(self._circuit, params)],
             shots=self._config.n_samples,
@@ -352,149 +276,6 @@ class HGLESampler:
         self._prev_params = params.copy()
         return evaluation
 
-    def _evaluate_with_pipeline(self, params: NDArray[np.float64]) -> HGLEEvaluation:
-        """Evaluation with strategy pipeline.
-
-        This path is used when strategies are configured via HGLEConfig.
-        The pipeline handles parameter transformation, sampling strategies,
-        and compression delegation.
-
-        Args:
-            params: QAOA parameters.
-
-        Returns:
-            HGLEEvaluation with energy, compression details, and diagnostics.
-        """
-        iteration = self._eval_count
-
-        # Prepare (circuit + sampling layers)
-        transformed_params, context = self._pipeline.prepare_evaluation(
-            params, iteration, self._prev_params
-        )
-
-        # Check surrogate screening - may skip quantum evaluation
-        if not self._pipeline.should_evaluate(transformed_params, iteration, self._history):
-            # Surrogate decided to skip - check if we should return prediction
-            predicted_energy = self._pipeline.get_surrogate_prediction(transformed_params)
-            if predicted_energy is not None:
-                # Return predicted result (aggressive mode - return_predictions=True)
-                # Clear warmstart cache when surrogate skips to prevent stale sample reuse.
-                # When surrogate skips, parameters have changed but we have no fresh samples,
-                # so cached warmstart samples from previous parameters would be misleading.
-                self._pipeline.clear_warmstart_cache()
-
-                # Create a minimal evaluation with surrogate prediction
-                # No compression details or diagnostics available
-                evaluation = HGLEEvaluation(
-                    energy=predicted_energy,
-                    compression=CompressionResult(
-                        energy=predicted_energy,
-                        kappa_r=0.0,
-                        rank=0,
-                        singular_values=np.array([]),
-                        leverage_scores=np.array([]),
-                    ),
-                    diagnostics=None,
-                    counts={},  # Empty counts indicates surrogate prediction
-                    is_surrogate_prediction=True,
-                )
-                self._history.append(evaluation)
-                self._prev_params = params.copy()
-                return evaluation
-            # If predicted_energy is None (return_predictions=False), fall through
-            # and perform the actual evaluation anyway
-
-        # Execute circuit and collect samples
-        job = self._sampler.run(
-            [(self._circuit, transformed_params)],
-            shots=self._config.n_samples,
-        )
-        result = job.result()[0]
-        counts = _extract_counts(result)
-
-        # Use appropriate feature builder based on Hamiltonian locality
-        if self._is_higher_order:
-            A, energies = build_higher_order_features(
-                counts, self._interactions, self._coefficients
-            )
-        else:
-            A, energies = build_ising_features(
-                counts, self._edges, self._coefficients
-            )
-
-        counts_array = np.array(list(counts.values()), dtype=np.int64)
-
-        # Warmstart: merge fresh samples with cached samples if enabled
-        # Use transformed_params since samples correspond to transformed parameters
-        if context.get("warmstart_enabled") and context.get("should_reuse"):
-            A_merged, energies_merged, weights = self._pipeline.merge_warmstart_samples(
-                A, energies, counts_array, transformed_params, tau=self._config.tau
-            )
-        else:
-            # No warmstart merging - compute weights
-            A_merged = A
-            energies_merged = energies
-
-            # Adaptive shots: compute importance-based weights
-            if context.get("adaptive_shots_enabled"):
-                weights = self._pipeline.compute_adaptive_weights(
-                    A, energies, counts_array, transformed_params
-                )
-            else:
-                # Uniform weights based on counts
-                weights = counts_array.astype(np.float64)
-                weights = weights / np.sum(weights)
-
-        # Cache current samples for next iteration's warmstart
-        # Use transformed_params since that's what was actually run on the circuit
-        if self._config.warmstart is not None:
-            self._pipeline.cache_samples_for_warmstart(
-                transformed_params, counts, A, energies
-            )
-
-        # Compression (delegates to user's strategy via pipeline)
-        compression = self._pipeline.compress(
-            A_merged,
-            energies_merged,
-            self._coefficients,
-            rank=self._config.rank,
-            rank_fraction=self._config.rank_fraction,
-        )
-
-        diagnostics = None
-        if self._config.track_diagnostics:
-            diagnostics = compute_hes(
-                A,  # Use original features for diagnostics
-                energies,
-                counts_array,
-                self._coefficients,
-                tau=self._config.tau,
-                rank=compression.rank,
-            )
-
-        # Raw sample mean from the same (pre-merge) samples used for diagnostics.
-        raw_mean_energy = float(np.average(energies, weights=counts_array)) + self._identity_offset
-
-        evaluation = HGLEEvaluation(
-            energy=compression.energy + self._identity_offset,
-            compression=compression,
-            diagnostics=diagnostics,
-            counts=counts,
-            raw_mean_energy=raw_mean_energy,
-        )
-
-        self._history.append(evaluation)
-        self._prev_params = params.copy()
-
-        # Update pipeline history with actual evaluation
-        # This calls on_evaluation_complete hooks which handle caching (warmstart)
-        # and history updates (adaptive shots, surrogate)
-        calibration = self._pipeline.update_history(evaluation, params=transformed_params)
-        if calibration is not None:
-            evaluation.surrogate_predicted_energy, evaluation.surrogate_predicted_std = calibration
-
-        return evaluation
-
     @property
     def eval_count(self) -> int:
         """Number of evaluations performed."""
@@ -522,23 +303,9 @@ class HGLESampler:
 
     @property
     def raw_energy_history(self) -> list[float]:
-        """Uncompressed sample-mean energy from each real evaluation.
-
-        Surrogate-predicted evaluations (no real samples drawn) are excluded.
-        """
+        """Uncompressed sample-mean energy from each evaluation."""
         return [
             e.raw_mean_energy for e in self._history if e.raw_mean_energy is not None
-        ]
-
-    @property
-    def surrogate_calibration_history(self) -> list[tuple[float, float]]:
-        """(actual_energy, predicted_energy) pairs for points where the
-        surrogate's cached prediction matched a subsequent real evaluation.
-        """
-        return [
-            (e.energy, e.surrogate_predicted_energy)
-            for e in self._history
-            if e.surrogate_predicted_energy is not None
         ]
 
     def reset(self) -> None:
@@ -546,9 +313,6 @@ class HGLESampler:
         self._eval_count = 0
         self._history = []
         self._prev_params = None
-        # Rebuild pipeline to reset its internal state
-        if self._pipeline is not None:
-            self._pipeline = self._build_pipeline()
 
     def get_latest_diagnostics(self) -> HESDiagnostics | None:
         """Get diagnostics from the most recent evaluation."""

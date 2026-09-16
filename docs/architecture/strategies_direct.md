@@ -6,7 +6,7 @@ Direct sample mean estimation without compression (full-fidelity baseline).
 
 ## Overview
 
-DirectCompression provides unbiased energy estimates by computing a Boltzmann-weighted sample mean. It serves as the exploitation-phase strategy in multi-fidelity optimization when precision matters more than variance reduction.
+DirectCompression provides unbiased energy estimates by computing a Boltzmann-weighted sample mean, without any SVD-based compression. It trades variance reduction for zero compression bias — useful whenever precision matters more than shot efficiency.
 
 ## Class: DirectCompression
 
@@ -61,22 +61,6 @@ DirectCompression.compress(A, energies, coefficients)
 | Variance | High | No variance reduction |
 | Bias | Zero | Unbiased estimate |
 
-## Role in Multi-Fidelity Framework
-
-Direct estimation is one of three fidelity levels:
-
-```
-Multi-Fidelity Estimator:
-    E_aff = α₁·E_SVD + α₂·E_PB + α₃·E_D
-           ↑           ↑          ↑
-           Low var     Zero κ_r   Zero bias
-           High bias   Med var    High var
-```
-
-**Phase adaptation:**
-- Early (exploration): Low α₃, high α₁
-- Late (exploitation): High α₃ for precision
-
 ## Boltzmann Weighting
 
 The temperature τ controls weight concentration:
@@ -110,13 +94,6 @@ from qiskit_addon_hgle import HGLESampler, DirectCompression
 strategy = DirectCompression(tau=1.0)
 
 hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
-
-# In multi-fidelity context
-from qiskit_addon_hgle import AdaptiveMultiFidelityCompression
-
-mf_strategy = AdaptiveMultiFidelityCompression(
-    initial_weights=(0.3, 0.3, 0.4),  # Higher direct weight
-)
 ```
 
 ## When to Use
@@ -128,20 +105,18 @@ mf_strategy = AdaptiveMultiFidelityCompression(
 - Shot budget is not limiting
 
 **Consider alternatives when:**
-- Variance is problematic (use SVD)
-- Problem has known structure (use Parity-Basis)
-- Exploration phase (use multi-fidelity blend)
+- Variance is problematic (use [LeverageCompression](./strategies_leverage.md))
+- Shot budget is limited and some compression bias is acceptable
 
 ## Comparison with Other Strategies
 
 | Strategy | κ_r | Variance | Use Case |
 |----------|-----|----------|----------|
-| Direct | 0 | High | Exploitation |
-| Leverage (SVD) | Data-dependent | Low | Exploration |
-| Parity-Basis | 0 (exact mode) | Medium | Known structure |
+| Direct | 0 | High | Unbiased refinement, ample shot budget |
+| Leverage (SVD) | Data-dependent | Low | Shot-limited exploration |
 
 ## Navigation
 
-- **Called by:** [HGLESampler](./layer2_sampler.md), [AdaptiveMultiFidelityCompression](./strategies_multifidelity.md)
+- **Called by:** [HGLESampler](./layer2_sampler.md)
 - **Calls:** NumPy (weighted mean)
 - **Parent:** [Architecture Overview](./README.md)

@@ -18,25 +18,22 @@ uv run python examples/mis_example.py
 # Run LABS (Low Autocorrelation Binary Sequences) example
 uv run python examples/labs_example.py
 
-# Run Market Split (Number Partitioning) example
-uv run python examples/market_split_example.py
+# Run QFITrustRegion on a native-gate ansatz (MaxCut and MIS)
+uv run python examples/qfi_trust_region_basic.py
 
-# Run Compression Strategies Comparison
-uv run python examples/compression_strategies_comparison.py
-
-# Run Multi-Fidelity examples
-uv run python examples/multi_fidelity_maxcut_comparison.py
-uv run python examples/multi_fidelity_mis_comparison.py
-uv run python examples/multi_fidelity_dfo_example.py
-uv run python examples/multi_fidelity_strategy_compatibility.py
-
-# Run HGLE on a DIMACS-format graph file (MaxCut or MIS)
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem maxcut --simulator statevector
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --problem mis \
-    --simulator matrix_product_state --bond-dimension 64 --optimizer crvg
+# Run basic getting-started example
+uv run python examples/basic_usage.py
 ```
 
 ## Available Examples
+
+### `basic_usage.py`
+
+Simple getting-started example for HGLE on a 12-node MaxCut problem.
+
+```bash
+uv run python examples/basic_usage.py
+```
 
 ### `maxcut_example.py`
 
@@ -44,17 +41,14 @@ Demonstrates solving MaxCut problems with HGLE-optimized QAOA.
 
 **Features:**
 - Multiple graph types: triangle, complete K4, weighted, 6-node, 12-node ER graphs
-- Three optimization methods: `adaptive`, `hgle_sampler`, `full_hgle`
+- Comparison of HGLE vs standard sample-mean VQE energy estimation
 - Approximation ratio calculation vs brute-force optimal
-- Random graph generation (Erdos-Renyi)
+- κ_r (compression quality) and variance-reduction analysis
 
 **Key Functions:**
 ```python
-# Solve MaxCut with different methods
-solve_maxcut_with_hgle(edges, n_qubits, depth=2, method="adaptive")
-
-# Generate random graphs
-generate_er_graph(n_nodes=12, edge_prob=0.3, seed=42)
+# Compare HGLE vs standard VQE
+compare_hgle_vs_standard(edges, n_qubits, depth=2)
 
 # Brute-force optimal for validation
 brute_force_maxcut(edges, n_qubits)
@@ -90,41 +84,6 @@ from qiskit.transpiler import generate_preset_pass_manager
 ansatz = qaoa_ansatz(cost_op, reps=3)
 pm = generate_preset_pass_manager(optimization_level=3, backend=backend)
 ansatz_optimized = pm.run(ansatz)
-```
-
-### `basic_usage.py`
-
-Simple getting-started example for HGLE on a 12-node MaxCut problem.
-
-```bash
-uv run python examples/basic_usage.py
-```
-
-### `hgle_optimizer_comparison.py`
-
-Comprehensive comparison of HGLE with different optimizers on 16+ qubit MaxCut.
-
-**Methods Compared:**
-- Vanilla COBYLA (baseline)
-- HGLE + COBYLA
-- HGLE + Surrogate (GP-based screening)
-- HGLE + DFO Trust Region
-
-```bash
-uv run python examples/hgle_optimizer_comparison.py
-```
-
-### `large_scale_mps_comparison.py`
-
-Large-scale (30+ qubit) HGLE comparison using MPS (Matrix Product State) simulation.
-
-**Features:**
-- MPS enables approximate simulation of large circuits
-- Compares HGLE Multi-Fidelity vs Standard VQE
-- Uses Trust Region optimization
-
-```bash
-uv run python examples/large_scale_mps_comparison.py
 ```
 
 ### `vqe_ansatz_examples.py`
@@ -226,257 +185,25 @@ example_hgle_class()
 example_scaling()
 ```
 
-### `compression_strategies_comparison.py`
+### `qfi_trust_region_basic.py`
 
-Comprehensive comparison of all compression strategies in HGLE.
-
-**Strategies Compared:**
-| Strategy | Description | κ_r Behavior |
-|----------|-------------|--------------|
-| No Compression | Exact energy evaluation | N/A |
-| LeverageCompression | SVD-based (default HGLE) | Data-dependent |
-| AdaptiveRankCompression | VC-adaptive rank selection | Threshold-based |
-| ParityBasisCompression (exact) | Fixed Walsh-Hadamard basis | κ_r = 0 exactly |
-| ParityBasisCompression (smooth) | Controllable smoothing | Closed-form |
-| CachedCompression | SVD caching | Same as Leverage |
-
-**Key Features:**
-- Side-by-side energy and κ_r comparison
-- Theoretical demonstration of Parity-Basis guarantees
-- Verification of Corollary 4.9 (uniform couplings formula)
-- Analysis of compression vs optimization trade-offs
-
-**Key Functions:**
-```python
-# Full comparison on random MaxCut
-run_comparison(n_qubits=6, depth=2, weighted=True)
-
-# Demonstrate theoretical properties
-demonstrate_parity_basis_theory()
-
-# Analyze κ_r behavior
-analyze_kappa_behavior(results)
-```
-
-### `multi_fidelity_maxcut_comparison.py`
-
-Demonstrates adaptive multi-fidelity compression on MaxCut problems.
-
-**Methods Compared:**
-| Method | Description |
-|--------|-------------|
-| Vanilla QAOA | No compression (baseline) |
-| HGLE (SVD) | Standard leverage compression |
-| HGLE (Parity-Basis) | Exact coefficient representation |
-| HGLE (Direct) | No compression, Boltzmann weighting |
-| Adaptive Multi-Fidelity | Dynamic combination of all three |
-
-**Key Features:**
-- 18-qubit MaxCut problem
-- Weight evolution tracking (α_SVD, α_PB, α_Direct)
-- Automatic transition from exploration to exploitation
-- True energy comparison via statevector
-
-```bash
-uv run python examples/multi_fidelity_maxcut_comparison.py
-```
-
-### `multi_fidelity_mis_comparison.py`
-
-Maximum Independent Set (MIS) with multi-fidelity compression.
-
-**Features:**
-- 16-qubit MIS problem with penalty formulation
-- Feasibility statistics (valid independent sets)
-- Approximation ratio tracking
-- Weight evolution analysis
-
-```bash
-uv run python examples/multi_fidelity_mis_comparison.py
-```
-
-### `multi_fidelity_dfo_example.py`
-
-Multi-fidelity compression with DFO trust region optimizer.
+Demonstrates `QFITrustRegion` on a native per-qubit `RY` ansatz for MaxCut and MIS.
 
 **Key Concepts:**
-- Using `MultiFidelityObjective` wrapper for iteration tracking
-- Proper `set_context()` calls for weight adaptation
-- Comparison with vanilla QAOA and DFO+SVD
-
-```python
-from qiskit_addon_hgle.strategies.multi_fidelity import AdaptiveMultiFidelityCompression
-
-# Wrapper provides iteration context
-class MultiFidelityObjective:
-    def __init__(self, hgle, strategy, total_budget):
-        self.hgle = hgle
-        self.strategy = strategy
-        self.total_budget = total_budget
-        self.iteration = 0
-
-    def __call__(self, params):
-        self.strategy.set_context(
-            iteration=self.iteration,
-            total_budget=self.total_budget
-        )
-        self.iteration += 1
-        return self.hgle.evaluate(params).energy
-```
+- `QFITrustRegion` uses the ansatz's Quantum Fisher Information (QFI) matrix
+  and an exact per-axis sinusoid fit to shape its trust region
+- Requires each parameter to enter through a single rotation generator per
+  axis (e.g. a layer of per-qubit `RY`/`RZ` gates) — **not** compatible with
+  `QAOAAnsatz`, whose shared mixer/cost angles violate this assumption
 
 ```bash
-uv run python examples/multi_fidelity_dfo_example.py
+uv run python examples/qfi_trust_region_basic.py
 ```
 
-### `multi_fidelity_strategy_compatibility.py`
-
-Analyzes compatibility between multi-fidelity and other strategies.
-
-**Tests:**
-- MF + Warmstart
-- MF + Layer Collapse
-- MF + Surrogate
-- MF + Adaptive Shots
-- MF + All combined
-
-**Results:**
-- 100% functional compatibility (all combinations work)
-- Most combinations are cohesive (within ~10% of baseline)
-- Statistical analysis over multiple trials
-
-```bash
-uv run python examples/multi_fidelity_strategy_compatibility.py
-```
-
-### `market_split_example.py`
-
-Demonstrates solving Market Split (Number Partitioning) with HGLE.
-
-**Market Split Problem:**
-- Divide items with values into two subsets minimizing imbalance
-- minimize |Σ_{i∈S} v_i - Σ_{i∈S̄} v_i|
-- Maps to 2-local Ising Hamiltonian: H = (Σ v_i Z_i)²
-
-**Applications:**
-- Fair division of resources between teams
-- Load balancing between servers
-- Task scheduling between workers
-
-**Features:**
-- MarketSplitSystem class for structured problem access
-- Multi-start optimization for better solutions
-- Real-world scenario: task distribution between teams
-- Convergence analysis and diagnostics
-
-**Key Functions:**
-```python
-# Basic Market Split optimization
-example_basic_market_split()
-
-# Adaptive regime selection
-example_adaptive_market_split()
-
-# Using MarketSplitSystem class
-example_market_split_system()
-
-# Multi-start for better solutions
-example_multi_start_optimization()
-
-# High-level HGLE class
-example_hgle_class()
-
-# Convergence tracking
-example_convergence_tracking()
-
-# Real-world: task distribution
-example_real_world_scenario()
-```
-
-### `run_dimacs_graph.py`
-
-Command-line script that reads a graph in DIMACS edge-list format
-(`p edge <n> <m>` / `e <u> <v> [weight]`, 1-indexed) and runs QAOA on it,
-for either MaxCut or MIS, with the simulator and optimizer chosen via
-flags. HGLE compression can be toggled on/off for a direct comparison
-against a plain sample-mean baseline.
-
-```bash
-# MaxCut, exact statevector simulation, HGLE adaptive optimizer
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --problem maxcut --simulator statevector --optimizer adaptive \
-    --reps 2 --shots 1024 --maxiter 200 --seed 0
-
-# MIS (DIMACS edges = conflict graph), Aer statevector backend, CRVG optimizer
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --problem mis --simulator aer_statevector --optimizer crvg
-
-# Large instance via MPS simulation with a specified bond dimension
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --problem maxcut --simulator matrix_product_state --bond-dimension 64
-
-# Baseline without HGLE compression (scipy optimizers only)
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --no-hgle --optimizer COBYLA
-
-# Adaptive multi-fidelity compression (SVD/Parity-Basis/Direct blend), driven by DFOTrustRegion
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --optimizer multi_fidelity --mf-inner-optimizer dfo
-
-# SPSA (qiskit_algorithms) optimizer, standalone or as the multi_fidelity inner optimizer
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --optimizer spsa
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --optimizer multi_fidelity --mf-inner-optimizer spsa
-
-# Hardware-efficient ansatz instead of QAOA (works with HGLE on or off)
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz efficient_su2
-
-# TwoLocal with custom rotation/entanglement blocks
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs --ansatz two_local \
-    --rotation-blocks ry rz --entanglement-blocks cz --entanglement full
-
-# Warm-start QAOA: bias the initial state/mixer toward a classical greedy solution
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --warmstart --warmstart-epsilon 0.25
-
-# Warm-start also works with the VQE-style ansätze (biased initial state only, no mixer)
-uv run python examples/scripts/run_dimacs_graph.py graph.dimacs \
-    --ansatz efficient_su2 --warmstart
-```
-
-**Options:**
-| Flag | Description |
-|------|-------------|
-| `--problem` | `maxcut` or `mis` (DIMACS edges are read as the MIS conflict graph) |
-| `--mis-penalty` | Penalty coefficient for MIS's edge-conflict term (default: 2.0) |
-| `--ansatz` | `qaoa` (built from the cost Hamiltonian, default), `efficient_su2`, `real_amplitudes`, or `two_local` (the latter three are problem-agnostic, built from qubit count alone) |
-| `--rotation-blocks` | Rotation gate name(s) for `--ansatz two_local` (default: `ry`) |
-| `--entanglement-blocks` | Entanglement gate name(s) for `--ansatz two_local` (default: `cx`) |
-| `--entanglement` | Entanglement pattern for `--ansatz two_local`, e.g. `linear`, `full`, `circular` (default: `linear`) |
-| `--warmstart` | Bias the ansatz's initial state toward a classical approximate solution (greedy local-search cut for maxcut, greedy min-degree independent set for mis). With `--ansatz qaoa` this is full warm-start QAOA (Egger et al. 2021): the biased state is paired with a matching mixer Hamiltonian. With the other ansätze (no mixer concept) it just prepends a biased RY layer, with no annealing-condition guarantee |
-| `--warmstart-epsilon` | Warm-start bias strength in `[0, 0.5]`; `0` biases fully toward the classical solution, `0.5` recovers the unbiased ansatz (default: `0.25`). Ignored unless `--warmstart` |
-| `--simulator` | `statevector` (exact), `aer_statevector` (AerSimulator, statevector method), or `matrix_product_state` (AerSimulator MPS method, for large qubit counts) |
-| `--bond-dimension` | MPS max bond dimension; only valid with `--simulator matrix_product_state` (default: 64) |
-| `--no-hgle` | Disable HGLE compression and run a plain sample-mean QAOA baseline. Requires `--optimizer` to be `spsa`, `crvg`, or a scipy method name (e.g. `COBYLA`); `adaptive`/`trust-region`/`multi_fidelity` are HGLE-specific |
-| `--optimizer` | `adaptive`, `trust-region`, `crvg`, `spsa` (`qiskit_algorithms.optimizers.SPSA`), `multi_fidelity` (`AdaptiveMultiFidelityCompression`, driven by `--mf-inner-optimizer`), or a scipy method name (e.g. `COBYLA`) |
-| `--mf-inner-optimizer` | Optimizer driving `--optimizer multi_fidelity`: `dfo` (`DFOTrustRegion`, default), `spsa` (`qiskit_algorithms.optimizers.SPSA`), or a scipy method name (e.g. `COBYLA`). Ignored unless `--optimizer multi_fidelity` |
-| `--mf-initial-weights` | Initial `(SVD, Parity-Basis, Direct)` weights for `multi_fidelity` (default: `0.5 0.3 0.2`). Ignored unless `--optimizer multi_fidelity` |
-| `--mf-svd-rank-fraction` | Fraction of Hamiltonian terms kept as the SVD rank within `multi_fidelity`'s affine combination (default: `0.8`). Ignored unless `--optimizer multi_fidelity` |
-| `--reps` | Circuit depth/repetitions `p` |
-| `--shots` | Shots per evaluation |
-| `--maxiter` | Maximum optimizer iterations |
-| `--seed` | Random seed for the initial point and sampler |
-| `--no-progress` | Disable the live progress bar during optimization |
-
-Prints the final energy, (for MaxCut) estimated cut value, κ_r if HGLE is
-enabled, and — for graphs with ≤20 vertices — the brute-force optimum
-(max cut or max independent-set size) and approximation ratio.
-
-After optimization, the script draws a fresh sample of shots from the
-optimized circuit and reports summary statistics over that solution set:
-best cut value (MaxCut) or best independent-set size (MIS), plus the mean
-and variance of that quantity across the sampled solutions. For MIS, only
-bitstrings satisfying the independent-set constraint are used — samples
-that violate it are excluded from the best/mean/variance calculation, and
-the valid/total sample counts are reported alongside.
+See also [docs/tutorials/trust_region.md](../docs/tutorials/trust_region.md)
+and [docs/architecture/trust_region.md](../docs/architecture/trust_region.md)
+for `HGLETrustRegion` and `DFOTrustRegion`, which work with any black-box
+objective (including QAOA).
 
 ## Choosing a Sampler
 
@@ -594,6 +321,22 @@ print(result.eigenvalue)        # Final energy
 print(result.optimal_point)     # Optimal parameters
 ```
 
+### Trust-Region Optimizers
+
+`HGLETrustRegion`, `DFOTrustRegion`, and `QFITrustRegion` are drop-in
+alternatives to `scipy.optimize.minimize`. See
+[qfi_trust_region_basic.py](qfi_trust_region_basic.py) for `QFITrustRegion`,
+and [docs/tutorials/trust_region.md](../docs/tutorials/trust_region.md) for
+all three.
+
+```python
+from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
+
+optimizer = HGLETrustRegion(hgle, n_params=ansatz.num_parameters,
+                             config=TrustRegionConfig())
+result = optimizer.minimize(x0)
+```
+
 ## Convergence Tracking
 
 HGLESampler automatically tracks optimization metrics:
@@ -617,7 +360,7 @@ print(f"Mean HES: {np.mean(hgle.hes_history):.3f}")
 
 ## Requirements
 
-- `qiskit >= 1.0`
+- `qiskit >= 1.2`
 - `qiskit-addon-hgle`
 - `numpy`, `scipy`
 - Optional: `qiskit-aer` for faster simulation on larger systems

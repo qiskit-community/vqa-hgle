@@ -275,7 +275,7 @@ uv run pytest tests/test_compression.py::TestCompression::test_basic -v
 uv run pytest tests/ --cov=qiskit_addon_hgle --cov-report=term-missing
 
 # Run tests matching a pattern
-uv run pytest tests/ -k "multi_fidelity" -v
+uv run pytest tests/ -k "trust_region" -v
 
 # Run tests in parallel (faster)
 uv run pytest tests/ -n auto
@@ -353,13 +353,14 @@ git commit -m "feat(compression): add adaptive rank selection"
 git commit -m "fix(warmstart): correct weight normalization"
 
 # Documentation
-git commit -m "docs: add multi-fidelity tutorial"
+git commit -m "docs: add trust-region optimizer tutorial"
 
 # With body
-git commit -m "feat(strategies): add multi-fidelity compression
+git commit -m "feat(optimizers): add QFI trust-region optimizer
 
-Implements affine combination of SVD, Parity-Basis, and Direct
-estimators with dynamic weight adaptation based on CSS scores.
+Implements a per-axis exact sinusoid fit combined with the ansatz's
+Quantum Fisher Information metric to define an ellipsoidal trust
+region for native-gate variational ansatzes.
 
 Closes #42"
 ```

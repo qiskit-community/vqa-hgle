@@ -64,11 +64,7 @@ class CompressionStrategy(Protocol):
 | Strategy | Description | κ_r Behavior |
 |----------|-------------|--------------|
 | **LeverageCompression** | SVD-based (default) | Data-dependent |
-| [ParityBasisCompression](./strategies_parity.md) | Walsh-Hadamard basis | κ_r = 0 exactly |
-| [AdaptiveRankCompression](./strategies_adaptive.md) | VC-adaptive rank | Threshold-based |
 | [DirectCompression](./strategies_direct.md) | No compression | N/A (baseline) |
-| [CachedCompression](./strategies_cached.md) | SVD caching | Same as Leverage |
-| [AdaptiveMultiFidelityCompression](./strategies_multifidelity.md) | Dynamic blending | Adaptive |
 
 ## Dependencies
 

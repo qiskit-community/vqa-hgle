@@ -25,10 +25,14 @@ AdaptiveHGLE(
 ```python
 @dataclass
 class AdaptiveConfig:
-    pilot_samples: int = 512       # Shots for pilot phase
-    pilot_params: int = 3          # Random parameter sets to try
-    tau: float = 1.0               # Boltzmann temperature
-    use_multi_fidelity: bool = False  # Enable MF-HGLE in aggressive regime
+    threshold_standard: float = 0.5     # HES threshold for standard mode
+    threshold_tuned: float = 0.35       # HES threshold for tuned mode
+    threshold_aggressive: float = 0.25  # HES threshold for aggressive mode
+    n_pilot_samples: int = 512          # Shots for pilot sampling
+    eds_critical: float = 0.25
+    scs_critical: float = 0.2
+    wcs_critical: float = 0.2
+    sss_critical: float = 0.1
 ```
 
 ### Call Flow
@@ -47,16 +51,13 @@ AdaptiveHGLE.__call__(params)
     │   │   │
     │   │   └─► Average HES components across pilots
     │   │
-    │   ├─► _select_regime(pilot_diagnostics)
-    │   │   │
-    │   │   └─► Returns: "standard" | "tuned" | "aggressive" | "alternative"
+    │   ├─► regime = "standard" | "tuned" | "aggressive" | "alternative"
+    │   │   (based on thresholds in AdaptiveConfig vs. pilot HES)
     │   │
-    │   └─► _create_hgle_sampler(regime)
-    │       │
-    │       ├─► [standard]   HGLEConfig(rank_fraction=0.5)
-    │       ├─► [tuned]      HGLEConfig(rank_fraction=0.3) + component fixes
-    │       ├─► [aggressive] HGLEConfig(rank_fraction=0.2) + MF if enabled
-    │       └─► [alternative] HGLEConfig(rank_fraction=0.1)
+    │   └─► [standard]    _standard_config()    -> rank_fraction=0.5
+    │       [tuned]       _tuned_config()       -> rank_fraction tuned per HES component
+    │       [aggressive]  _aggressive_config()  -> rank_fraction=0.8, n_samples=4096, tau=0.3
+    │       [alternative] _aggressive_config()  -> same as aggressive, plus a low-HES warning
     │
     └─► [Subsequent calls: Delegate to HGLESampler]
         │
@@ -66,25 +67,20 @@ AdaptiveHGLE.__call__(params)
 ### Regime Selection Logic
 
 ```
-def _select_regime(diag: HESDiagnostics) -> str:
-    if diag.hes >= 0.5:
-        return "standard"
-    elif diag.hes >= 0.35:
-        return "tuned"
-    elif diag.hes >= 0.25:
-        return "aggressive"
-    else:
-        return "alternative"
+if hes >= threshold_standard:      regime = "standard"
+elif hes >= threshold_tuned:       regime = "tuned"
+elif hes >= threshold_aggressive:  regime = "aggressive"
+else:                              regime = "alternative"  # warns, reuses aggressive config
 ```
 
 ### Regime-Specific Tuning
 
-| Regime | HES Range | Rank Fraction | Special Handling |
-|--------|-----------|---------------|------------------|
-| `standard` | ≥ 0.5 | 0.5 | None |
-| `tuned` | [0.35, 0.5) | 0.3 | Fix bottleneck component |
-| `aggressive` | [0.25, 0.35) | 0.2 | Multi-fidelity if enabled |
-| `alternative` | < 0.25 | 0.1 | Minimal compression |
+| Regime | HES Range (default thresholds) | Config | Special Handling |
+|--------|-----------|--------|------------------|
+| `standard` | ≥ 0.5 | `rank_fraction=0.5, n_samples=1024, tau=1.0` | None |
+| `tuned` | [0.35, 0.5) | `rank_fraction` adjusted per SCS/WCS | Fix bottleneck component |
+| `aggressive` | [0.25, 0.35) | `rank_fraction=0.8, n_samples=4096, tau=0.3` | None |
+| `alternative` | < 0.25 | Same as `aggressive` | Emits a low-HES warning |
 
 ### Properties
 
@@ -111,7 +107,7 @@ from scipy.optimize import minimize
 from qiskit_addon_hgle import AdaptiveHGLE, AdaptiveConfig
 
 ansatz = QAOAAnsatz(cost_op, reps=2)
-config = AdaptiveConfig(pilot_samples=1024, use_multi_fidelity=True)
+config = AdaptiveConfig(n_pilot_samples=1024)
 adaptive = AdaptiveHGLE(StatevectorSampler(), ansatz, cost_op, config=config)
 
 # First call triggers pilot phase

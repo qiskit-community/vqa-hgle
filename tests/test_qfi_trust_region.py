@@ -918,14 +918,3 @@ class TestQFIDoesNotBreakOtherOptimizers:
         result = tr.minimize(np.array([1.0, 1.0]))
 
         assert result.optimal_value < 1.0
-
-    def test_crvg_still_works(self):
-        from qiskit_addon_hgle import CRVGConfig, CRVGTrustRegion
-
-        def quadratic(x):
-            return float(np.sum(x**2))
-
-        crvg = CRVGTrustRegion(quadratic, n_params=2, config=CRVGConfig(max_iterations=50))
-        result = crvg.minimize(np.array([1.0, 1.0]))
-
-        assert result.optimal_value < 1.0

@@ -203,6 +203,5 @@ print(f"Bottleneck: {diag.bottleneck}")
 
 ## Next Steps
 
-- [Composable Strategies](composable_strategies.md) - Learn about Warmstart, Surrogate, and other strategies
-- [Trust-Region Optimization](trust_region.md) - Using HGLE with trust-region optimizers
-- [Large Systems](large_systems.md) - Tips for scaling to larger problems
+- [Trust-Region Optimization](trust_region.md) - Using HGLE with trust-region optimizers (HGLETrustRegion, DFOTrustRegion, QFITrustRegion)
+- [examples/](../../examples/) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion

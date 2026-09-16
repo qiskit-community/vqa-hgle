@@ -31,26 +31,19 @@ This directory contains linked documentation for the qiskit-addon-hgle codebase,
 
 ### Core Computation
 - [compression.py](./compression.md) - SVD-based compression primitives
-- [features.py](./features.md) - Feature matrix construction
+- [features.py](./features.md) - Feature matrix construction (MaxCut/MIS, 2-local)
+- [features_higher_order.py](./features_higher_order.md) - Feature matrix construction (LABS, k-local)
 - [diagnostics.py](./diagnostics.md) - HES diagnostic scoring
 
 ### Compression Strategies
 - [LeverageCompression](./strategies_leverage.md) - Default SVD-based compression
-- [AdaptiveRankCompression](./strategies_adaptive_rank.md) - VC-adaptive rank selection
-- [ParityBasisCompression](./strategies_parity.md) - Exact parity-basis representation
 - [DirectCompression](./strategies_direct.md) - Full-fidelity baseline (no compression)
-- [CachedCompression](./strategies_cached.md) - SVD-caching for efficiency
-- [AdaptiveMultiFidelityCompression](./strategies_multifidelity.md) - Dynamic multi-fidelity blending
 
-### Strategy Handlers (Pipeline Extensions)
-- [WarmstartHandler](./handlers_warmstart.md) - Sample reuse via importance sampling
-- [SurrogateHandler](./handlers_surrogate.md) - GP-based probe pre-screening
-- [AdaptiveShotsHandler](./handlers_adaptive_shots.md) - Variance-aware sample weighting
-- [LayerCollapseHandler](./handlers_layer_collapse.md) - Fix early QAOA layers
+### Trust-Region Optimizers
+- [trust_region.md](./trust_region.md) - HGLETrustRegion, DFOTrustRegion, and QFITrustRegion
 
 ### Support Modules
 - [linalg.py](./linalg.md) - Linear algebra utilities (GPU-accelerated SVD)
-- [trust_region.py](./trust_region.md) - Trust region optimizer for HGLE
 
 ## Call Graph Overview
 

@@ -1,190 +1,153 @@
-# Trust Region Optimizer (Support Module)
+# Trust-Region Optimizers (Support Modules)
 
-**File:** `qiskit_addon_hgle/optimizers/trust_region.py`
+Three trust-region optimizers, all sharing the same `TrustRegionConfig`-style
+interface (`optimizer.minimize(x0)` -> a result with `optimal_params`/
+`optimal_value`), differing in how they build the local model each
+iteration.
 
-Trust-region optimizer tailored for HGLE's smoothed landscape.
+| Optimizer | File | Model source | Best suited for |
+|-----------|------|---------------|------------------|
+| `HGLETrustRegion` | `qiskit_addon_hgle/trust_region.py` | 2n+1 finite-difference probes -> least-squares quadratic fit | General black-box objectives (any HGLE-wrapped sampler) |
+| `DFOTrustRegion` | `qiskit_addon_hgle/dfo_trust_region.py` | Vendored derivative-free quadratic interpolation (BSD-3-Clause, see [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md)) | Black-box objectives where evaluations are expensive and probe reuse across iterations matters |
+| `QFITrustRegion` | `qiskit_addon_hgle/qfi_trust_region.py` | Per-axis exact sinusoid fit (`fit_axis_model`) plus the ansatz's Quantum Fisher Information metric | Ansatzes where each parameter enters through a single generator per axis (e.g. per-qubit `RY`/`RZ` layers) — **not** QAOA, whose shared cost/mixer angles violate the one-sinusoid-per-axis assumption |
 
-## Overview
+## HGLETrustRegion
 
-The trust-region optimizer is designed for the HGLE objective function, which has:
-- Smooth but potentially flat regions
-- Landscape smoothness controlled by compression rank
-- Shot noise in gradient estimates
-
-## Class: TrustRegionOptimizer
-
-### Constructor
+Uses probe-based quadratic model fitting, optimized for the smooth
+landscape HGLE compression creates.
 
 ```python
-TrustRegionOptimizer(
-    cost_fn: Callable[[NDArray], float],
-    maxiter: int = 200,
-    gtol: float = 1e-5,
-    initial_radius: float = 1.0,
-    max_radius: float = 2.0,
+HGLETrustRegion(
+    objective: Callable[[NDArray], float],
+    n_params: int,
+    config: TrustRegionConfig | None = None,
 )
 ```
-
-### Parameters
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `cost_fn` | `Callable` | required | Objective function |
-| `maxiter` | `int` | `200` | Maximum iterations |
-| `gtol` | `float` | `1e-5` | Gradient tolerance for convergence |
-| `initial_radius` | `float` | `1.0` | Initial trust region radius |
-| `max_radius` | `float` | `2.0` | Maximum trust region radius |
 
 ### Algorithm
 
 ```
-TRUST-REGION-STEP(x, Δ):
-    1. Build quadratic model: m(p) = f(x) + g^T p + ½ p^T H p
-       where g = ∇f(x), H ≈ ∇²f(x) (SR1 update)
-    
-    2. Solve trust-region subproblem:
-       p* = argmin m(p) subject to ‖p‖ ≤ Δ
-    
-    3. Compute actual vs predicted reduction:
-       ρ = (f(x) - f(x + p*)) / (m(0) - m(p*))
-    
-    4. Update x and Δ:
-       if ρ > 0.75: x ← x + p*, Δ ← min(2Δ, Δ_max)
-       elif ρ > 0.25: x ← x + p*
-       else: Δ ← Δ/4
-```
-
-### Call Graph
-
-```
-TrustRegionOptimizer.optimize(x0)
+HGLETrustRegion.minimize(x0)
     │
     ├─► For each iteration:
-    │   │
-    │   ├─► _estimate_gradient(x)
-    │   │   └─► Finite differences with noise handling
-    │   │
-    │   ├─► _update_hessian_sr1(s, y)
-    │   │   └─► Symmetric Rank-1 update
-    │   │
-    │   ├─► _solve_subproblem(g, H, delta)
-    │   │   └─► Steihaug-Toint CG or Cauchy point
-    │   │
-    │   ├─► cost_fn(x + step)
-    │   │
-    │   ├─► _compute_ratio(actual, predicted)
-    │   │
-    │   └─► _update_radius(ratio)
+    │   ├─► _generate_probes(radius)       # center + ±radius along each axis
+    │   ├─► _fit_quadratic(probes, values)  # least-squares fit of g, H
+    │   ├─► converge if ||g|| < gradient_tol
+    │   ├─► _solve_subproblem(g, H, radius) # dogleg: Newton step, else
+    │   │                                   # Cauchy point / scaled gradient
+    │   ├─► rho = actual_reduction / predicted_reduction
+    │   ├─► rho > eta_accept: accept step
+    │   │     rho > eta_good: expand radius (x2, capped at max_radius)
+    │   └─► else: shrink radius (halve, floored at min_radius)
     │
-    └─► Return OptimizationResult
+    └─► Return TrustRegionResult
 ```
 
-### Properties
+### TrustRegionConfig
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `result` | `OptimizationResult` | Optimization result |
-| `iteration` | `int` | Current iteration |
-| `function_evaluations` | `int` | Total cost evaluations |
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `initial_radius` | `0.5` | Initial trust-region radius Δ₀ |
+| `max_radius` | `2.0` | Maximum trust-region radius |
+| `min_radius` | `1e-4` | Convergence threshold on radius |
+| `eta_accept` | `0.1` | Minimum ρ to accept a step |
+| `eta_good` | `0.75` | ρ threshold for expanding the radius |
+| `max_iterations` | `50` | Maximum outer iterations |
+| `gradient_tol` | `1e-4` | Convergence tolerance on gradient norm |
 
-## Integration with HGLE
+### Usage
 
 ```python
-from qiskit_addon_hgle import HGLE
-from qiskit_addon_hgle.optimizers import TrustRegionOptimizer
+from qiskit_addon_hgle import HGLE, HGLETrustRegion, TrustRegionConfig
 
 hgle = HGLE(sampler, ansatz, cost_op)
+tr = HGLETrustRegion(hgle, n_params=ansatz.num_parameters,
+                      config=TrustRegionConfig(initial_radius=0.5))
+result = tr.minimize(x0=initial_params)
+```
 
-def objective(params):
-    return hgle(params)
+Or via `HGLE(..., optimizer="trust-region")`.
 
-optimizer = TrustRegionOptimizer(
-    cost_fn=objective,
-    maxiter=300,
-    initial_radius=0.5,
+## DFOTrustRegion
+
+Wraps the vendored `qiskit_addon_hgle.optimizers.dfo` quadratic-interpolation
+trust-region algorithm behind the same interface. Reuses previously
+evaluated probe points across iterations to build the quadratic model
+(via Frobenius-norm minimization when the sample set is underdetermined),
+which reduces evaluation count relative to `HGLETrustRegion`'s
+fresh-probes-every-iteration approach, at the cost of O(n²) model-building
+scaling — beyond `HIGH_DIM_THRESHOLD` (50 parameters), COBYLA or a
+gradient-based method is recommended instead.
+
+```python
+from qiskit_addon_hgle import HGLE, DFOTrustRegion, DFOConfig
+
+hgle = HGLE(sampler, ansatz, cost_op)
+dfo = DFOTrustRegion(hgle, n_params=ansatz.num_parameters, config=DFOConfig())
+result = dfo.minimize(x0=initial_params)
+```
+
+Or via `HGLE(..., optimizer="dfo-trust-region")`.
+
+## QFITrustRegion
+
+Unlike the other two, this optimizer is not a bare black-box method: it
+needs the ansatz circuit itself (and a sampler/estimator that can run it)
+to estimate the Quantum Fisher Information (QFI) matrix at each iterate.
+
+For each parameter axis, `fit_axis_model` exploits the fact that a gate
+generator produces an exactly sinusoidal dependence of the cost function
+on that parameter, fitting `C(theta) = A + B*cos(theta) + D*sin(theta)`
+from 3 evaluations (the center plus a `+shift`/`-shift` pair, default
+`shift = pi/2`). Stacking the per-axis gradient/curvature terms gives a
+diagonal quadratic model that's combined with the QFI metric to define
+an ellipsoidal trust region (`d^T F d <= Delta^2`) instead of a Euclidean
+ball, and the subproblem is solved as a secular equation over that metric.
+
+An optional GP-surrogate (`qiskit_addon_hgle/optimizers/qfi/gp_surrogate.py`)
+can filter trial-step evaluations using a cheap RBF-kernel model fit in
+the QFI-whitened frame, plus an exact-match cache for repeated axis probes.
+
+```python
+from qiskit_addon_hgle import HGLE, QFIConfig
+
+hgle = HGLE(
+    sampler, ansatz,
+    optimizer="qfi-trust-region",
+    qfi_config=QFIConfig(max_iterations=50),
+    initial_point=x0,
 )
-
-result = optimizer.optimize(x0=initial_params)
+result = hgle.compute_minimum_eigenvalue(cost_op)
 ```
 
-## SR1 Hessian Update
+**Ansatz requirement:** `QFITrustRegion` assumes each parameter enters the
+circuit through a single rotation generator (as in a layer of per-qubit
+`RY`/`RZ` gates). `QAOAAnsatz` shares its cost/mixer angles across many
+gates simultaneously, which breaks the one-sinusoid-per-axis assumption —
+use `HGLETrustRegion`, `DFOTrustRegion`, or a scipy optimizer for QAOA
+ansatzes instead. See `examples/qfi_trust_region_basic.py` for a worked
+example on a native-gate ansatz.
 
-The Symmetric Rank-1 (SR1) update:
+## Comparison
 
-```
-H_{k+1} = H_k + (y - H_k s)(y - H_k s)^T / (y - H_k s)^T s
-```
-
-where:
-- `s = x_{k+1} - x_k` (step)
-- `y = g_{k+1} - g_k` (gradient difference)
-
-SR1 is preferred over BFGS for HGLE because:
-1. Can capture negative curvature
-2. Better handles noisy gradients
-3. More stable with smoothed landscapes
-
-## Subproblem Solvers
-
-### Steihaug-Toint CG (Default)
-
-Truncated conjugate gradient that respects the trust region boundary.
-
-```
-_solve_subproblem_cg(g, H, delta, max_cg_iters)
-```
-
-### Cauchy Point (Fallback)
-
-Simple steepest descent to the trust region boundary.
-
-```
-_solve_subproblem_cauchy(g, H, delta)
-```
-
-Used when CG fails or for the first few iterations.
-
-## Convergence Criteria
-
-The optimizer stops when any of:
-1. `‖g‖ < gtol` — gradient norm below tolerance
-2. `iterations >= maxiter` — iteration limit
-3. `Δ < Δ_min` — trust region collapsed
-4. `|f_new - f_old| < ftol` — function value stagnant
-
-## Comparison with Other Optimizers
-
-| Optimizer | Gradient-Free | Handles Noise | Trust Region |
-|-----------|---------------|---------------|--------------|
-| TrustRegion | No | Yes (SR1) | Yes |
-| COBYLA | Yes | Moderate | Yes |
-| SPSA | Yes | Yes | No |
-| L-BFGS-B | No | No | No |
+| Optimizer | Gradient-Free | Needs ansatz access | Trust Region | Ansatz constraint |
+|-----------|---------------|----------------------|---------------|--------------------|
+| `HGLETrustRegion` | Yes (probe-based) | No | Yes | None |
+| `DFOTrustRegion` | Yes (probe-based) | No | Yes | None |
+| `QFITrustRegion` | Yes (probe-based) | Yes | Yes (QFI-metric ellipsoid) | One generator per axis |
+| COBYLA / scipy | Yes/No (method-dependent) | No | Method-dependent | None |
 
 ## Dependencies
 
 | Module | Import | Purpose |
 |--------|--------|---------|
 | `numpy` | `np` | Linear algebra |
-| `scipy.optimize` | `OptimizeResult` | Result container |
-
-## Usage with HGLE Layers
-
-```
-HGLE (Layer 4)
-    │
-    └─► Uses scipy.optimize.minimize by default
-        but can accept custom optimizer:
-        
-        result = minimize(
-            hgle,
-            x0,
-            method=trust_region_method,  # Custom
-        )
-```
+| `qiskit_addon_hgle.optimizers.dfo` | `DFOParams`, `dfo_tr` | DFOTrustRegion's model/solver |
+| `qiskit_addon_hgle.optimizers.qfi` | `QFIParams`, `qfi_tr`, `AxisModelMismatchError` | QFITrustRegion's model/solver |
+| `qiskit_addon_hgle.qfi` | `qfi_lincomb_qgt`, `qfi_manual_overlap` | QFI matrix estimation backends |
 
 ## Navigation
 
-- **Called by:** [HGLE](./layer4_hgle.md) (when used as custom optimizer)
-- **Calls:** User-provided cost function
+- **Called by:** [HGLE](./layer4_hgle.md) (via `optimizer="trust-region"` / `"dfo-trust-region"` / `"qfi-trust-region"`), or directly by user code
+- **Calls:** User-provided objective/ansatz
 - **Parent:** [Architecture Overview](./README.md)
