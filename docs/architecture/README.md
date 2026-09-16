@@ -38,6 +38,7 @@ This directory contains linked documentation for the qiskit-addon-hgle codebase,
 ### Compression Strategies
 - [LeverageCompression](./strategies_leverage.md) - Default SVD-based compression
 - [DirectCompression](./strategies_direct.md) - Full-fidelity baseline (no compression)
+- [CachedCompression](./strategies_cached.md) - SVD-based compression with cross-call SVD caching
 
 ### Trust-Region Optimizers
 - [trust_region.md](./trust_region.md) - HGLETrustRegion, DFOTrustRegion, and QFITrustRegion

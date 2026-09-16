@@ -6,6 +6,7 @@ import pytest
 from qiskit_addon_hgle.compression import CompressionResult
 from qiskit_addon_hgle.linalg import _HAS_TORCH
 from qiskit_addon_hgle.strategies import (
+    CachedCompression,
     CompressionStrategy,
     LeverageCompression,
 )
@@ -47,6 +48,109 @@ class TestLeverageCompression:
         result = strategy.compress(A, energies, coefficients, rank_fraction=0.25)
 
         assert result.rank == 5
+
+
+class TestCachedCompression:
+    """Tests for CachedCompression strategy."""
+
+    def test_caches_svd(self):
+        """Test that SVD is cached."""
+        np.random.seed(42)
+        strategy = CachedCompression()
+        A = np.random.randn(50, 10)
+        energies = np.random.randn(50)
+        coefficients = np.random.randn(10)
+
+        assert strategy.cache_size == 0
+
+        strategy.compress(A, energies, coefficients, rank=5)
+
+        assert strategy.cache_size == 1
+
+    def test_reuses_cache(self):
+        """Test that similar matrix reuses cache."""
+        np.random.seed(42)
+        strategy = CachedCompression(cache_threshold=0.2)
+        A = np.random.randn(50, 10)
+        energies = np.random.randn(50)
+        coefficients = np.random.randn(10)
+
+        strategy.compress(A, energies, coefficients, rank=5)
+        initial_cache_size = strategy.cache_size
+
+        A_similar = A + 0.01 * np.random.randn(50, 10)
+        strategy.compress(A_similar, energies, coefficients, rank=5)
+
+        assert strategy.cache_size == initial_cache_size
+
+    def test_different_matrix_adds_to_cache(self):
+        """Test that different matrix adds new cache entry."""
+        np.random.seed(42)
+        strategy = CachedCompression(cache_threshold=0.01)
+        A1 = np.random.randn(50, 10)
+        A2 = np.random.randn(50, 10)
+        energies = np.random.randn(50)
+        coefficients = np.random.randn(10)
+
+        strategy.compress(A1, energies, coefficients, rank=5)
+        strategy.compress(A2, energies, coefficients, rank=5)
+
+        assert strategy.cache_size == 2
+
+    def test_cache_eviction(self):
+        """Test that old cache entries are evicted."""
+        np.random.seed(42)
+        strategy = CachedCompression(max_cache_size=2)
+        energies = np.random.randn(50)
+        coefficients = np.random.randn(10)
+
+        for i in range(5):
+            A = np.random.randn(50, 10) * (i + 1)
+            strategy.compress(A, energies, coefficients, rank=5)
+
+        assert strategy.cache_size == 2
+
+    def test_clear_cache(self):
+        """Test cache clearing."""
+        np.random.seed(42)
+        strategy = CachedCompression()
+        A = np.random.randn(50, 10)
+        energies = np.random.randn(50)
+        coefficients = np.random.randn(10)
+
+        strategy.compress(A, energies, coefficients, rank=5)
+        assert strategy.cache_size == 1
+
+        strategy.clear_cache()
+        assert strategy.cache_size == 0
+
+    def test_shape_mismatch_no_reuse(self):
+        """Test that different shapes don't reuse cache."""
+        np.random.seed(42)
+        strategy = CachedCompression()
+
+        A1 = np.random.randn(50, 10)
+        A2 = np.random.randn(40, 10)
+        energies1 = np.random.randn(50)
+        energies2 = np.random.randn(40)
+        coefficients = np.random.randn(10)
+
+        strategy.compress(A1, energies1, coefficients, rank=5)
+        strategy.compress(A2, energies2, coefficients, rank=5)
+
+        assert strategy.cache_size == 2
+
+    def test_empty_matrix(self):
+        """Test handling of empty matrix."""
+        strategy = CachedCompression()
+        A = np.array([]).reshape(0, 0)
+        energies = np.array([])
+        coefficients = np.array([])
+
+        result = strategy.compress(A, energies, coefficients)
+
+        assert result.energy == 0.0
+        assert result.rank == 0
 
 
 class TestStrategiesWithBackends:

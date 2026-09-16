@@ -70,6 +70,7 @@ from .direct_aer_sampler import DirectAerSamplerAdapter
 from .hgle import HGLE, HGLEResult
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
+    CachedCompression,
     CompressionStrategy,
     DirectCompression,
     LeverageCompression,
@@ -154,6 +155,7 @@ __all__ = [
     "CompressionStrategy",
     "LeverageCompression",
     "DirectCompression",
+    "CachedCompression",
     # Problem-Specific Systems
     "SystemDefinition",
     "MaxCutSystem",

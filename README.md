@@ -385,6 +385,7 @@ from qiskit_addon_hgle import HGLESampler
 from qiskit_addon_hgle.strategies import (
     LeverageCompression,  # SVD-based (default)
     DirectCompression,    # No compression, sample mean
+    CachedCompression,    # SVD-based, with SVD caching across similar batches
 )
 
 # Default: SVD-based leverage compression
@@ -393,12 +394,18 @@ hgle = HGLESampler(sampler, ansatz, cost_op)
 # Direct: unbiased sample-mean estimate, no compression
 strategy = DirectCompression()
 hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
+
+# Cached: reuses a prior SVD when the feature matrix hasn't changed much,
+# trading a small amount of accuracy tolerance for fewer SVD computations
+strategy = CachedCompression(cache_threshold=0.1, max_cache_size=5)
+hgle = HGLESampler(sampler, ansatz, cost_op, strategy=strategy)
 ```
 
 | Strategy | Description | κ_r Behavior |
 |----------|-------------|--------------|
 | `LeverageCompression` | SVD-based compression (default) | Data-dependent |
 | `DirectCompression` | No compression, sample mean | Zero (unbiased) |
+| `CachedCompression` | SVD-based, caches/reuses SVDs across similar feature matrices | Data-dependent |
 
 ### Custom Strategies
 

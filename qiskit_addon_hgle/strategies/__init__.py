@@ -5,6 +5,7 @@ different compression approaches.
 """
 
 from .base import CompressionStrategy
+from .cached import CachedCompression
 from .direct import DirectCompression
 from .leverage import LeverageCompression
 
@@ -13,4 +14,5 @@ __all__ = [
     "CompressionStrategy",
     "LeverageCompression",
     "DirectCompression",
+    "CachedCompression",
 ]
