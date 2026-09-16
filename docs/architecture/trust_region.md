@@ -54,6 +54,33 @@ HGLETrustRegion.minimize(x0)
 | `eta_good` | `0.75` | ρ threshold for expanding the radius |
 | `max_iterations` | `50` | Maximum outer iterations |
 | `gradient_tol` | `1e-4` | Convergence tolerance on gradient norm |
+| `gp_surrogate` | `False` | Opt-in: reuse a GP-surrogate prediction for a probe instead of a real evaluation, when confident |
+| `gp_noise` | `1e-6` | Assumed observation noise variance for the GP surrogate |
+| `gp_min_points` | `8` | Observations required before the GP surrogate offers a prediction |
+| `gp_pool_budget` | `40` | Max points the GP surrogate retains before pruning to the nearest ones around the current center |
+| `gp_warmstart_points` | `0` | Extra points sampled and evaluated upfront to seed the GP surrogate |
+| `gp_confidence_z` | `2.0` | Std-devs the GP's predictive interval must be within to allow a probe skip |
+
+### GP-surrogate probe skipping (optional)
+
+Unlike `QFITrustRegion`'s per-axis sinusoid fit, `HGLETrustRegion` re-evaluates all `2n`
+non-center probes from scratch every iteration via finite differences, with no reuse. When
+`gp_surrogate=True`, every real evaluation (center, probes, and the accepted/rejected
+candidate step) is recorded into a `GPSurrogate` (the same class
+`qiskit_addon_hgle/optimizers/qfi/gp_surrogate.py` defines for `QFITrustRegion`, reused
+as-is here with the identity matrix as its metric — since this optimizer has no QFI matrix,
+this makes `GPSurrogate`'s QFI-metric distance calculations degenerate to plain Euclidean
+distance). Before evaluating a probe, `HGLETrustRegion` queries the surrogate; the
+prediction is reused only when its confidence interval (`gp_confidence_z` std-devs) is
+tighter than a small fraction of the current trust-region radius — since each probe feeds a
+shared least-squares fit with no downstream accept/reject check of its own, a looser
+substitution risks distorting the fitted gradient/Hessian. The pool is pruned to
+`gp_pool_budget` points nearest the current iterate after every iteration, and an optional
+`gp_warmstart_points` batch (via `warm_start_points`) seeds the surrogate before the first
+real iteration so early predictions aren't based on too few points. The candidate step
+produced by `_solve_subproblem` is always evaluated for real, since that value directly
+gates the accept/reject decision. `optimizer.n_gp_skips` reports how many probe evaluations
+were reused instead of computed.
 
 ### Usage
 
@@ -144,6 +171,7 @@ example on a native-gate ansatz.
 | `numpy` | `np` | Linear algebra |
 | `qiskit_addon_hgle.optimizers.dfo` | `DFOParams`, `dfo_tr` | DFOTrustRegion's model/solver |
 | `qiskit_addon_hgle.optimizers.qfi` | `QFIParams`, `qfi_tr`, `AxisModelMismatchError` | QFITrustRegion's model/solver |
+| `qiskit_addon_hgle.optimizers.qfi.gp_surrogate` | `GPSurrogate`, `warm_start_points` | HGLETrustRegion's optional probe-skip surrogate (reused with an identity metric) |
 | `qiskit_addon_hgle.qfi` | `qfi_lincomb_qgt`, `qfi_manual_overlap` | QFI matrix estimation backends |
 
 ## Navigation

@@ -6,6 +6,8 @@ from typing import Callable
 import numpy as np
 from numpy.typing import NDArray
 
+from .optimizers.qfi.gp_surrogate import GPSurrogate, warm_start_points
+
 
 @dataclass
 class TrustRegionConfig:
@@ -19,6 +21,36 @@ class TrustRegionConfig:
         eta_good: ρ threshold for expanding trust region (typically 0.75).
         max_iterations: Maximum number of iterations.
         gradient_tol: Convergence tolerance on gradient norm.
+        gp_surrogate: If ``True``, maintain a :class:`.GPSurrogate` over
+            every real objective evaluation and use it to skip a probe
+            evaluation when the surrogate is confident enough that the
+            skip cannot change the resulting quadratic model's fit
+            outcome (see :meth:`HGLETrustRegion._probe_value`). Since
+            this optimizer has no Quantum Fisher Information matrix
+            (unlike :class:`~qiskit_addon_hgle.qfi_trust_region.QFITrustRegion`),
+            distances are measured in plain Euclidean space -- the
+            surrogate is given an identity metric, under which its
+            QFI-metric machinery degenerates exactly to Euclidean
+            distance. Opt-in and off by default; only useful when
+            objective evaluations are expensive relative to the extra
+            bookkeeping.
+        gp_noise: Assumed i.i.d. observation noise variance for the GP
+            surrogate. Only used when ``gp_surrogate`` is ``True``.
+        gp_min_points: Minimum accumulated points before the GP
+            surrogate will offer a non-trivial prediction. Only used
+            when ``gp_surrogate`` is ``True``.
+        gp_pool_budget: Maximum number of points the GP surrogate
+            retains before pruning to the nearest ``gp_pool_budget``
+            points around the current center. Only used when
+            ``gp_surrogate`` is ``True``.
+        gp_warmstart_points: Number of extra points to sample around
+            ``x0`` and evaluate upfront to seed the GP surrogate before
+            the main loop starts. Only used when ``gp_surrogate`` is
+            ``True``.
+        gp_confidence_z: Number of standard deviations the GP's
+            predictive interval must clear the probe-skip threshold by
+            before a probe evaluation is skipped. Only used when
+            ``gp_surrogate`` is ``True``.
     """
 
     initial_radius: float = 0.5
@@ -28,6 +60,12 @@ class TrustRegionConfig:
     eta_good: float = 0.75
     max_iterations: int = 50
     gradient_tol: float = 1e-4
+    gp_surrogate: bool = False
+    gp_noise: float = 1e-6
+    gp_min_points: int = 8
+    gp_pool_budget: int = 40
+    gp_warmstart_points: int = 0
+    gp_confidence_z: float = 2.0
 
 
 @dataclass
@@ -86,6 +124,38 @@ class HGLETrustRegion:
         self.objective = objective
         self.n_params = n_params
         self.config = config or TrustRegionConfig()
+        self._identity_metric = np.eye(n_params)
+        self.n_gp_skips = 0
+
+    def _record(self, gp: GPSurrogate | None, x: NDArray[np.float64], f: float) -> None:
+        if gp is not None:
+            gp.add(x, f)
+
+    def _probe_value(
+        self, gp: GPSurrogate | None, point: NDArray[np.float64], radius: float
+    ) -> float:
+        """Evaluate the objective at ``point``, or reuse a confident GP prediction.
+
+        Each probe contributes one row to the quadratic model's
+        least-squares fit, so (unlike a trial step) there is no direct
+        accept/reject check downstream of any single probe to catch a
+        wrong substitution -- only the final step's own ρ-test, several
+        probes and one least-squares solve later. A skip is therefore
+        only offered when the surrogate's predictive interval is tight
+        relative to the trust region itself: a probe whose true value
+        could plausibly differ from the GP mean by more than a small
+        fraction of the radius could shift the fitted gradient/Hessian
+        enough to change the resulting step, so it is not treated as a
+        safe substitution.
+        """
+        if gp is not None and gp.n_points >= self.config.gp_min_points:
+            mean, std = gp.predict(point, self._identity_metric, max_dist=radius)
+            if np.isfinite(std) and self.config.gp_confidence_z * std < 0.1 * radius:
+                self.n_gp_skips += 1
+                return mean
+        value = float(self.objective(point))
+        self._record(gp, point, value)
+        return value
 
     def minimize(
         self,
@@ -106,6 +176,22 @@ class HGLETrustRegion:
         value = self.objective(params)
         radius = self.config.initial_radius
 
+        gp: GPSurrogate | None = None
+        if self.config.gp_surrogate:
+            gp = GPSurrogate(
+                noise=self.config.gp_noise,
+                min_points=self.config.gp_min_points,
+                pool_budget=self.config.gp_pool_budget,
+            )
+        self._record(gp, params, value)
+
+        if gp is not None and self.config.gp_warmstart_points > 0:
+            rng = np.random.default_rng()
+            for wp in warm_start_points(
+                params, self._identity_metric, radius, self.config.gp_warmstart_points, rng
+            ):
+                self._record(gp, wp, float(self.objective(wp)))
+
         converged = False
         iteration = 0
 
@@ -118,7 +204,7 @@ class HGLETrustRegion:
 
             values = [value]
             for probe in probes[1:]:
-                values.append(self.objective(params + probe))
+                values.append(self._probe_value(gp, params + probe, radius))
 
             g, H = self._fit_quadratic(probes, values)
 
@@ -127,8 +213,10 @@ class HGLETrustRegion:
                 break
 
             step = self._solve_subproblem(g, H, radius)
+            candidate_point = params + step
 
-            candidate_value = self.objective(params + step)
+            candidate_value = float(self.objective(candidate_point))
+            self._record(gp, candidate_point, candidate_value)
 
             pred_reduction = -(np.dot(g, step) + 0.5 * np.dot(step, H @ step))
             actual_reduction = value - candidate_value
@@ -139,12 +227,15 @@ class HGLETrustRegion:
                 rho = 0.0
 
             if rho > self.config.eta_accept:
-                params = params + step
+                params = candidate_point
                 value = candidate_value
                 if rho > self.config.eta_good:
                     radius = min(2 * radius, self.config.max_radius)
             else:
                 radius = max(radius / 2, self.config.min_radius)
+
+            if gp is not None:
+                gp.prune(params, self._identity_metric)
 
             if track_history:
                 param_history.append(params.copy())

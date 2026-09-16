@@ -342,6 +342,27 @@ optimizer = HGLETrustRegion(hgle_sampler, n_params=4, config=config)
 result = optimizer.minimize(x0)
 ```
 
+**Optional GP-surrogate probe skipping**: `HGLETrustRegion` re-evaluates `2n` probes from
+scratch every iteration. Setting `gp_surrogate=True` maintains a lightweight Gaussian-process
+surrogate (the same numpy-only `GPSurrogate` used by `QFITrustRegion`, but with a plain
+Euclidean metric since this optimizer has no QFI matrix) over every real evaluation, and
+reuses its prediction for a probe only when the surrogate's confidence interval is tight
+enough that a wrong substitution couldn't meaningfully change the fitted model:
+
+```python
+config = TrustRegionConfig(
+    gp_surrogate=True,
+    gp_min_points=8,       # observations required before any prediction is trusted
+    gp_warmstart_points=8, # extra points sampled upfront to seed the surrogate
+)
+optimizer = HGLETrustRegion(hgle_sampler, n_params=4, config=config)
+result = optimizer.minimize(x0)
+print(f"Probes reused via GP surrogate: {optimizer.n_gp_skips}")
+```
+
+Opt-in and off by default; most useful when objective evaluations (e.g. real circuit runs)
+are expensive relative to the extra bookkeeping.
+
 ### DFOTrustRegion (Advanced)
 
 Based on the Conn-Scheinberg-Vicente derivative-free optimization algorithm with Frobenius norm minimization; also applicable to any black-box objective (including QAOA):

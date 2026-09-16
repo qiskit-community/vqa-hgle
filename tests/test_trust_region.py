@@ -214,3 +214,137 @@ class TestHGLETrustRegion:
         result = optimizer.minimize(x0)
 
         assert result.optimal_value < quadratic(x0)
+
+
+class TestHGLETrustRegionGPSurrogate:
+    """Tests for the opt-in GP-surrogate probe-skipping mode."""
+
+    def test_disabled_by_default(self):
+        """Test that gp_surrogate defaults to off and skips nothing."""
+
+        def quadratic(x):
+            return np.sum((x - 1.0) ** 2)
+
+        optimizer = HGLETrustRegion(quadratic, n_params=3)
+        result = optimizer.minimize(np.zeros(3))
+
+        assert optimizer.config.gp_surrogate is False
+        assert optimizer.n_gp_skips == 0
+        assert result.optimal_value < quadratic(np.zeros(3))
+
+    def test_gp_surrogate_still_converges(self):
+        """Test that enabling gp_surrogate still finds the minimum."""
+
+        def quadratic(x):
+            return np.sum((x - 1.0) ** 2)
+
+        config = TrustRegionConfig(
+            max_iterations=100,
+            gradient_tol=1e-3,
+            gp_surrogate=True,
+            gp_min_points=5,
+        )
+        optimizer = HGLETrustRegion(quadratic, n_params=2, config=config)
+
+        x0 = np.array([0.0, 0.0])
+        result = optimizer.minimize(x0)
+
+        assert np.allclose(result.optimal_params, [1.0, 1.0], atol=0.1)
+        assert result.optimal_value < 0.1
+
+    def test_gp_surrogate_skips_some_evaluations(self):
+        """Test that the surrogate actually reuses predictions for probes."""
+
+        def quadratic(x):
+            return np.sum((x - 1.0) ** 2)
+
+        config = TrustRegionConfig(
+            max_iterations=40,
+            gradient_tol=1e-6,
+            gp_surrogate=True,
+            gp_min_points=4,
+            gp_warmstart_points=6,
+        )
+        optimizer = HGLETrustRegion(quadratic, n_params=3, config=config)
+        optimizer.minimize(np.zeros(3))
+
+        assert optimizer.n_gp_skips > 0
+
+    def test_gp_surrogate_reduces_objective_calls(self):
+        """Test that probe skips reduce real objective calls net of warm-start cost.
+
+        A pure quadratic is fit exactly by the quadratic model on the first
+        iteration and converges in a handful of steps regardless, leaving no
+        room for steady-state probe reuse to show up net of the one-time
+        warm-start cost. A harder, slowly-converging objective (Rosenbrock)
+        that runs many iterations is used instead so per-iteration savings
+        can compound and dominate that fixed cost.
+        """
+
+        def make_counter():
+            count = [0]
+
+            def rosenbrock(x):
+                count[0] += 1
+                return (1 - x[0]) ** 2 + 10 * (x[1] - x[0] ** 2) ** 2
+
+            return rosenbrock, count
+
+        config_kwargs = dict(max_iterations=200, initial_radius=1.0, gradient_tol=1e-6)
+
+        obj_off, count_off = make_counter()
+        optimizer_off = HGLETrustRegion(
+            obj_off, n_params=2, config=TrustRegionConfig(**config_kwargs)
+        )
+        optimizer_off.minimize(np.zeros(2))
+
+        obj_on, count_on = make_counter()
+        optimizer_on = HGLETrustRegion(
+            obj_on,
+            n_params=2,
+            config=TrustRegionConfig(
+                **config_kwargs, gp_surrogate=True, gp_min_points=6, gp_warmstart_points=8
+            ),
+        )
+        optimizer_on.minimize(np.zeros(2))
+
+        assert optimizer_on.n_gp_skips > 0
+        assert count_on[0] < count_off[0]
+
+    def test_gp_warmstart_evaluates_extra_points(self):
+        """Test that warm-start points are evaluated upfront."""
+
+        call_count = [0]
+
+        def quadratic(x):
+            call_count[0] += 1
+            return np.sum((x - 1.0) ** 2)
+
+        config = TrustRegionConfig(
+            max_iterations=0,
+            gp_surrogate=True,
+            gp_warmstart_points=5,
+        )
+        optimizer = HGLETrustRegion(quadratic, n_params=2, config=config)
+        optimizer.minimize(np.zeros(2))
+
+        # 1 initial center evaluation + 5 warm-start points.
+        assert call_count[0] == 6
+
+    def test_gp_surrogate_single_parameter(self):
+        """Test gp_surrogate mode works with a single parameter."""
+
+        def quadratic(x):
+            return (x[0] - 2.0) ** 2
+
+        config = TrustRegionConfig(
+            gradient_tol=1e-3,
+            gp_surrogate=True,
+            gp_min_points=3,
+            gp_warmstart_points=4,
+        )
+        optimizer = HGLETrustRegion(quadratic, n_params=1, config=config)
+
+        result = optimizer.minimize(np.array([0.0]))
+
+        assert np.isclose(result.optimal_params[0], 2.0, atol=0.2)
