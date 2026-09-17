@@ -1,5 +1,9 @@
 # qiskit-addon-hgle
 
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Code style: Google docstrings](https://img.shields.io/badge/docstrings-Google%20style-informational.svg)](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
+
 **Hamiltonian-Guided Leverage Embedding (HGLE)** for QAOA parameter optimization.
 
 HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA and other variational algorithms. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface, plus a family of trust-region optimizers.
@@ -21,7 +25,7 @@ pip install qiskit-addon-hgle
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Clone and install
-git clone https://github.ibm.com/algorithmdiscovery/qiskit-addon-hgle.git
+git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
 # Install with uv (creates venv automatically)
@@ -40,7 +44,7 @@ uv run pytest tests/
 ### From Source with pip
 
 ```bash
-git clone https://github.ibm.com/algorithmdiscovery/qiskit-addon-hgle.git
+git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
 cd qiskit-addon-hgle
 
 pip install -e .
@@ -440,7 +444,8 @@ class MyStrategy:
 
 ## Documentation
 
-- [API Reference](docs/architecture/README.md)
+- [Full documentation](https://qiskit-community.github.io/qiskit-addon-hgle/) (build locally with `tox -e docs`)
+- [Architecture overview](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
 - [Guides](docs/guides/)
 - [Examples](examples/)
