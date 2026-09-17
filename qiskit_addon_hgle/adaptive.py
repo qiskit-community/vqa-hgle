@@ -287,6 +287,7 @@ class AdaptiveHGLE:
             epsilon: Step size for finite differences (only used when method is
                 "central" or "forward"). Default 1e-4.
             method: Differentiation method:
+
                 - "param-shift" (default): Parameter-shift rule with batched
                   circuit execution. Exact for rotation gates, 2p circuit evals.
                 - "central": Central finite differences, 2p circuit evals.
@@ -347,7 +348,7 @@ class CELConfig:
 
     CEL is an experimental drift signal, not a validated performance
     improvement. On a 9-instance MaxCut/MIS sweep comparing
-    ``QFITrustRegion``+GP-surrogate with and without CEL-triggered
+    ``QFITrustRegion``\ +GP-surrogate with and without CEL-triggered
     mid-run retuning, the effect was mixed and problem-dependent: better
     final values on 5/9 cases (concentrated in MaxCut), worse on 4/9
     (concentrated in MIS); fewer evaluations on 3/9 cases (MIS, where it

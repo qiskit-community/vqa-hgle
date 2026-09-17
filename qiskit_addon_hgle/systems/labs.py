@@ -32,12 +32,6 @@ class LABSSystem(SystemDefinition):
 
     This requires up to 4-body ZZZZ interactions in the quantum Hamiltonian.
 
-    Attributes:
-        n: Sequence length (number of qubits).
-        hamiltonian: SparsePauliOp representing the LABS cost function.
-        interactions: List of interaction tuples (1-body through 4-body).
-        coefficients: Coefficient for each interaction term.
-
     Example:
         >>> system = LABSSystem(n=7)
         >>> print(system.n_qubits)

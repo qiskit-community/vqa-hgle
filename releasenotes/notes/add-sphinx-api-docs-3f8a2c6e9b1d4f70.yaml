@@ -1,0 +1,4 @@
+---
+prelude: >
+    Added Sphinx-based API documentation, following the structure and
+    conventions used by other Qiskit addons.

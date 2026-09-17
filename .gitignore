@@ -56,3 +56,6 @@ Thumbs.db
 # Generated experiment results (regenerable from experiments/ scripts)
 results/
 experiments/*/results/
+
+# Sphinx build output
+docs/_build/

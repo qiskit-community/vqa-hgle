@@ -1,0 +1,15 @@
+---
+collapse_pre_releases: true
+template: |
+  ---
+  prelude: >
+      Replace with a short summary of the changes in this release.
+  features:
+    - |
+      List new features here, or remove this section.
+  upgrade:
+    - |
+      List upgrade notes here, or remove this section.
+  fixes:
+    - |
+      List bug fixes here, or remove this section.

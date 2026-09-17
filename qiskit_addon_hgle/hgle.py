@@ -68,6 +68,7 @@ class HGLE:
         sampler: Qiskit Sampler primitive.
         ansatz: Parameterized circuit (typically QAOAAnsatz).
         optimizer: Classical optimizer. Can be:
+
             - "trust-region": HGLE's co-designed trust-region (default)
             - "adaptive": AdaptiveHGLE with auto-configuration
             - "qfi-trust-region": Quantum-Fisher-Information-shaped trust
