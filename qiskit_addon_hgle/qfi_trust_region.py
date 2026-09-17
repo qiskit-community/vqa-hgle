@@ -29,8 +29,10 @@ if TYPE_CHECKING:
     from qiskit.primitives import BaseEstimatorV2, BaseSamplerV2
 
 # The manual-overlap QFI estimator costs O(n^2) circuit evaluations per
-# iteration; beyond this threshold, lincomb_qgt (parameter-shift based,
-# O(n)) is strongly preferred.
+# iteration; beyond this threshold, lincomb_qgt is strongly preferred --
+# it uses ReverseQGT (quadratic in gate/parameter count via statevector
+# manipulation, not circuit evaluations) for ansatz.num_qubits <= 22, and
+# falls back to genuinely parameter-shift-based LinCombQGT above that.
 HIGH_DIM_THRESHOLD = 50
 
 
@@ -60,9 +62,10 @@ class QFIConfig:
             ``pi/2`` is exact for any parameter that enters through
             exactly one native Pauli-rotation gate.
         qfi_method: Which QFI estimator to use: ``"lincomb_qgt"``
-            (default; Qiskit's parameter-shift-based estimator, O(n)
-            circuit evaluations) or ``"manual_overlap"`` (finite-
-            difference-of-fidelity fallback, O(n^2) evaluations).
+            (default; uses ``ReverseQGT`` for ``ansatz.num_qubits <= 22``,
+            falling back to Qiskit's parameter-shift-based ``LinCombQGT``
+            above that) or ``"manual_overlap"`` (finite-difference-of-
+            fidelity fallback, O(n^2) circuit evaluations).
         check_axis_model: If ``True``, verify on the first iteration that
             the exact-sinusoid per-axis model assumption actually holds
             (one extra objective evaluation per parameter) and raise
@@ -167,6 +170,13 @@ class QFIConfig:
             :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
             field of the same name for exact timing/granularity.
             ``None`` (default) disables this entirely.
+        max_workers: If set, fit independent per-axis models (and, when
+            ``harmonic_aware`` is set, the QFI estimate) concurrently
+            using a thread pool of this size instead of sequentially.
+            See :class:`~qiskit_addon_hgle.optimizers.qfi.QFIParams`'s
+            field of the same name for the exact concurrency scope and
+            safety argument. ``None`` (default) preserves the original
+            sequential behavior exactly.
     """
 
     initial_radius: float = 0.5
@@ -197,6 +207,7 @@ class QFIConfig:
     gp_axis_probe_max_dist: float = 0.0
     gp_seed: int | None = None
     stop_callback: Callable[[], bool] | None = None
+    max_workers: int | None = None
 
     def to_qfi_params(self) -> QFIParams:
         """Convert to QFIParams for the underlying algorithm."""
@@ -227,6 +238,7 @@ class QFIConfig:
             gp_warmstart_points=self.gp_warmstart_points,
             gp_axis_probe_max_dist=self.gp_axis_probe_max_dist,
             stop_callback=self.stop_callback,
+            max_workers=self.max_workers,
         )
 
 
@@ -252,12 +264,13 @@ class QFITrustRegion:
     simulation regardless of what backend the objective itself uses,
     which caps usable circuit size well below what an efficiently
     simulable (e.g. low-entanglement) or hardware-backed objective could
-    otherwise handle. To keep QFI estimation on the same efficient
-    backend as the objective, pass ``estimator`` (used by
-    ``qfi_method="lincomb_qgt"``) and/or ``sampler`` (used by
-    ``qfi_method="manual_overlap"``) explicitly -- e.g. an Aer
-    ``matrix_product_state`` estimator/sampler for large,
-    low-entanglement ansatze.
+    otherwise handle. ``sampler`` (used by ``qfi_method="manual_overlap"``)
+    lets that estimator run on a different backend instead -- e.g. an Aer
+    ``matrix_product_state`` sampler for large, low-entanglement ansatze.
+    ``estimator`` (used by ``qfi_method="lincomb_qgt"``) only has this
+    effect for ``ansatz.num_qubits > 22``: below that threshold,
+    ``lincomb_qgt`` always uses ``ReverseQGT``'s exact statevector
+    computation and ignores ``estimator`` entirely.
 
     Args:
         objective: Objective function to minimize, ``f(params) ->
@@ -278,9 +291,11 @@ class QFITrustRegion:
             ``sampler=None`` explicitly to keep exact QFI estimation
             alongside an approximate objective backend if that split is
             wanted instead.
-        estimator: Estimator primitive backing
-            ``qfi_method="lincomb_qgt"``. ``None`` (default) estimates
-            exactly via :class:`~qiskit.primitives.StatevectorEstimator`.
+        estimator: Estimator primitive backing ``qfi_method="lincomb_qgt"``.
+            Only used for ``ansatz.num_qubits > 22``; below that,
+            ``lincomb_qgt`` uses ``ReverseQGT`` and ignores this argument.
+            ``None`` (default) estimates exactly via
+            :class:`~qiskit.primitives.StatevectorEstimator`.
 
     Raises:
         ValueError: If no ansatz can be resolved from either the
@@ -335,7 +350,7 @@ class QFITrustRegion:
             warnings.warn(
                 f"qfi_method='manual_overlap' costs O(n^2) circuit evaluations per "
                 f"QFI estimate. With n_params={n_params}, consider qfi_method="
-                f"'lincomb_qgt' (O(n) via parameter-shift) instead.",
+                f"'lincomb_qgt' instead.",
                 UserWarning,
                 stacklevel=2,
             )

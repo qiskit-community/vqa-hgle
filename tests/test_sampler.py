@@ -209,6 +209,31 @@ class TestHGLESampler:
         hgle.reset()
         assert len(hgle.raw_energy_history) == 0
 
+    def test_concurrent_evaluate_is_thread_safe(self, simple_setup):
+        """evaluate() must be safe to call from multiple threads at once
+        (as done by qfi_tr's max_workers axis-fit parallelization): the
+        eval_count/history bookkeeping is lock-protected, so N concurrent
+        calls must produce exactly N counted evaluations and N history
+        entries, with no lost or duplicated updates. This would flake
+        under the pre-lock implementation's unprotected += 1/append."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        sampler, ansatz, cost_op = simple_setup
+        hgle = HGLESampler(sampler, ansatz, cost_op)
+
+        n_calls = 32
+        rng = np.random.default_rng(0)
+        points = [rng.uniform(-np.pi, np.pi, ansatz.num_parameters) for _ in range(n_calls)]
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            energies = list(executor.map(hgle, points))
+
+        assert len(energies) == n_calls
+        assert all(isinstance(e, float) for e in energies)
+        assert hgle.eval_count == n_calls
+        assert len(hgle.history) == n_calls
+
+
 class TestHGLESamplerWithOptimizer:
     """Tests for using HGLESampler with scipy optimizer."""
 

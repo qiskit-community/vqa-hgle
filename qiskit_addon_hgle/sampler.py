@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -200,6 +201,14 @@ class HGLESampler:
         self._eval_count = 0
         self._history: list[HGLEEvaluation] = []
         self._prev_params: NDArray[np.float64] | None = None
+        # Guards _eval_count/_history/_prev_params only -- the sampler.run call
+        # and feature-building below stay outside the lock so concurrent
+        # evaluate() calls (e.g. from a ThreadPoolExecutor fitting independent
+        # QFI axes) still overlap on the expensive part. Aer's SamplerV2.run
+        # releases the GIL during its compiled simulation, so this makes
+        # evaluate() safe to call from multiple threads with no loss of
+        # parallelism on the work that actually matters.
+        self._lock = threading.Lock()
 
     def __call__(self, params: NDArray[np.float64]) -> float:
         """Evaluate compressed energy (callable interface for optimizers).
@@ -222,7 +231,8 @@ class HGLESampler:
         Returns:
             HGLEEvaluation with energy, compression details, and diagnostics.
         """
-        self._eval_count += 1
+        with self._lock:
+            self._eval_count += 1
 
         job = self._sampler.run(
             [(self._circuit, params)],
@@ -272,8 +282,9 @@ class HGLESampler:
             raw_mean_energy=raw_mean_energy,
         )
 
-        self._history.append(evaluation)
-        self._prev_params = params.copy()
+        with self._lock:
+            self._history.append(evaluation)
+            self._prev_params = params.copy()
         return evaluation
 
     @property

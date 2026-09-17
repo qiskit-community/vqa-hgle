@@ -894,6 +894,124 @@ class TestHarmonicAwareQAOACompatibility:
         return ansatz
 
 
+class TestHarmonicAwareMaxWorkers:
+    """Tests for QFIParams.max_workers: parallelizing the per-axis
+    harmonic-aware fit (and overlapping qfi_func(x) with it) across
+    threads must be a pure performance change, producing results
+    identical to the sequential path -- not just "doesn't crash."
+    """
+
+    @pytest.fixture
+    def qaoa_ansatz_and_energy(self):
+        pytest.importorskip("qiskit")
+        from qiskit.circuit.library import QAOAAnsatz
+        from qiskit.quantum_info import SparsePauliOp, Statevector
+
+        cost_op = SparsePauliOp.from_list([("ZZII", 1.0), ("IZZI", 1.0), ("IIZZ", 1.0)])
+        ansatz = QAOAAnsatz(cost_op, reps=1).decompose(reps=3)
+
+        def energy(x):
+            sv = Statevector(ansatz.assign_parameters(x))
+            return float(sv.expectation_value(cost_op).real)
+
+        return ansatz, energy
+
+    def test_fit_gradient_and_diagonal_model_matches_sequential(self, qaoa_ansatz_and_energy):
+        """Fitting all axes via a ThreadPoolExecutor (max_workers=4) must
+        give bit-identical g/m_diag/n_probe_evals to the sequential loop
+        (max_workers=None), since each axis's fit is independent and
+        deterministic given the same bb_func/x."""
+        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
+
+        ansatz, energy = qaoa_ansatz_and_energy
+        n = ansatz.num_parameters
+        rng = np.random.default_rng(2)
+        x0 = rng.uniform(-np.pi, np.pi, n)
+
+        kwargs = dict(
+            bb_func=energy,
+            x=x0,
+            n=n,
+            shift=np.pi / 2,
+            f_center=energy(x0),
+            harmonic_aware=True,
+            harmonic_min=1,
+            harmonic_max=16,
+            harmonic_convergence_tol=1e-3,
+        )
+        g_seq, m_seq, nfev_seq, reuse_seq = _fit_gradient_and_diagonal_model(
+            max_workers=None, **kwargs
+        )
+        g_par, m_par, nfev_par, reuse_par = _fit_gradient_and_diagonal_model(
+            max_workers=4, **kwargs
+        )
+
+        np.testing.assert_array_equal(g_seq, g_par)
+        np.testing.assert_array_equal(m_seq, m_par)
+        assert nfev_seq == nfev_par
+        assert reuse_seq == reuse_par == 0
+
+    def test_qfi_tr_with_max_workers_matches_sequential(self, qaoa_ansatz_and_energy):
+        """The same equivalence at the qfi_tr() level: max_workers must
+        not change the optimization trajectory at all, only how the work
+        is scheduled."""
+        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import QFIParams, qfi_tr
+
+        ansatz, energy = qaoa_ansatz_and_energy
+        n = ansatz.num_parameters
+        rng = np.random.default_rng(3)
+        x0 = rng.uniform(-np.pi, np.pi, n)
+
+        calls = {"n": 0}
+
+        def qfi_func(x):
+            calls["n"] += 1
+            return np.eye(n)
+
+        base = dict(harmonic_aware=True, harmonic_max=16, maxfev=5, init_delta=0.3)
+
+        result_seq = qfi_tr(energy, x0, qfi_func, QFIParams(max_workers=None, **base))
+        result_par = qfi_tr(energy, x0, qfi_func, QFIParams(max_workers=4, **base))
+
+        np.testing.assert_array_equal(result_seq.x, result_par.x)
+        assert result_seq.fun == result_par.fun
+        assert result_seq.nfev == result_par.nfev
+        assert result_seq.iteration == result_par.iteration
+        assert result_seq.converged == result_par.converged
+
+    def test_max_workers_ignored_for_non_harmonic_gp_branch(self):
+        """max_workers must only affect the harmonic_aware branch -- the
+        GP-surrogate axis-probe path (harmonic_aware=False) has real
+        shared-state writes per axis and must still run sequentially
+        even if max_workers is set, exactly as documented."""
+        from qiskit_addon_hgle.optimizers.qfi.gp_surrogate import GPSurrogate
+        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
+
+        n = 3
+        x0 = np.zeros(n)
+        calls = []
+
+        def bb_func(point):
+            calls.append(point.copy())
+            return float(np.sum(np.cos(point)))
+
+        gp = GPSurrogate()
+        g, m_diag, n_probe_evals, n_reused = _fit_gradient_and_diagonal_model(
+            bb_func,
+            x0,
+            n,
+            shift=np.pi / 2,
+            f_center=bb_func(x0),
+            harmonic_aware=False,
+            max_workers=4,
+            gp=gp,
+            qfi=np.eye(n),
+            gp_axis_probe_max_dist=0.0,
+        )
+        assert n_probe_evals == 2 * n
+        assert n_reused == 0
+
+
 class TestQFIDoesNotBreakOtherOptimizers:
     """Regression tests: QFI additions should not affect other optimizers."""
 

@@ -24,6 +24,7 @@ directly rather than via ``abs()``.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -90,6 +91,19 @@ class QFIParams:
         harmonic_convergence_tol: Relative-change tolerance on the
             gradient estimate between successive harmonic-order doublings
             that signals convergence, for ``harmonic_aware`` fits.
+        max_workers: If set, fit axes concurrently in a
+            ``ThreadPoolExecutor`` of this size (``harmonic_aware`` fits
+            only -- see ``_fit_gradient_and_diagonal_model``), and run
+            ``qfi_func(x)`` on a background thread overlapping that fit,
+            since neither depends on the other's result within one outer
+            iteration. Safe because each axis's fit only reads ``x`` and
+            calls ``bb_func``/``qfi_func`` -- both expected to release the
+            GIL during their actual simulator work (e.g. Aer's compiled
+            sampler) -- with no cross-axis shared state in this branch.
+            Produces bit-identical ``g``/``m_diag``/``qfi`` to the
+            sequential path, just faster on a machine with spare cores.
+            ``None`` (default) preserves the exact original sequential
+            behavior.
         axes_per_iteration: If set, refit only this many axes per outer
             iteration (round-robin over all axes across iterations)
             instead of all ``n`` axes every time, reusing the
@@ -234,6 +248,7 @@ class QFIParams:
     harmonic_min: int = 1
     harmonic_max: int = 24
     harmonic_convergence_tol: float = 1e-2
+    max_workers: int | None = None
     axes_per_iteration: int | None = None
     gp_surrogate: bool = False
     gp_noise: float = 1e-6
@@ -385,6 +400,7 @@ def _fit_gradient_and_diagonal_model(
     harmonic_min: int = 1,
     harmonic_max: int = 24,
     harmonic_convergence_tol: float = 1e-2,
+    max_workers: int | None = None,
     axes_to_fit: NDArray[np.intp] | None = None,
     g_stale: NDArray[np.float64] | None = None,
     m_diag_stale: NDArray[np.float64] | None = None,
@@ -414,6 +430,15 @@ def _fit_gradient_and_diagonal_model(
         harmonic_max: Passed through to ``fit_axis_model_adaptive``.
         harmonic_convergence_tol: Passed through to
             ``fit_axis_model_adaptive``.
+        max_workers: If set and ``harmonic_aware`` is ``True``, fit axes
+            concurrently in a ``ThreadPoolExecutor`` of this size rather
+            than sequentially. Each axis's fit is independent (no shared
+            state read or written in this branch), so results are
+            identical to the sequential loop, just computed in parallel.
+            Ignored (sequential loop, exact prior behavior) when ``None``
+            or when ``harmonic_aware`` is ``False`` -- the non-harmonic
+            branch below mutates shared ``gp`` state per axis and is not
+            parallelized by this option.
         axes_to_fit: If given, only refit these axis indices; every other
             axis reuses the corresponding entry of ``g_stale``/
             ``m_diag_stale`` instead of spending new evaluations on it.
@@ -472,8 +497,10 @@ def _fit_gradient_and_diagonal_model(
     n_axis_probe_reuses = 0
 
     if harmonic_aware:
-        for j in indices:
-            model = fit_axis_model_adaptive(
+        indices = list(indices)
+
+        def fit_one(j: int):
+            return fit_axis_model_adaptive(
                 bb_func,
                 x,
                 j,
@@ -481,6 +508,14 @@ def _fit_gradient_and_diagonal_model(
                 max_harmonic=harmonic_max,
                 convergence_tol=harmonic_convergence_tol,
             )
+
+        if max_workers is not None and len(indices) > 1:
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                models = list(executor.map(fit_one, indices))
+        else:
+            models = [fit_one(j) for j in indices]
+
+        for j, model in zip(indices, models):
             g[j] = model.gradient
             m_diag[j] = model.curvature
             n_probe_evals += 2 * model.harmonic + 1
@@ -721,7 +756,26 @@ def qfi_tr(
         # F(x) that solve_qfi_subproblem/gp.prune below would compute
         # anyway, just moved earlier -- no semantic change to its use
         # elsewhere in the loop.
-        qfi = np.asarray(qfi_func(x), dtype=np.float64)
+        #
+        # When harmonic_aware and max_workers are both set, qfi_func(x) is
+        # run on a background thread overlapping the axis fit below: the
+        # harmonic_aware branch of _fit_gradient_and_diagonal_model never
+        # reads qfi (only the non-harmonic GP axis-probe path does), so
+        # the two calls have no data dependency on each other within this
+        # iteration -- qfi is only consumed afterwards, by gp.prune/
+        # solve_qfi_subproblem.
+        qfi_executor = None
+        qfi_future = None
+        qfi = None
+        if p.harmonic_aware and p.max_workers is not None:
+            # Submitted but not awaited yet -- overlaps with the axis fit
+            # below, which the harmonic_aware branch never blocks on qfi
+            # for. Awaited (qfi_future.result()) only after that call
+            # returns.
+            qfi_executor = ThreadPoolExecutor(max_workers=1)
+            qfi_future = qfi_executor.submit(qfi_func, x)
+        else:
+            qfi = np.asarray(qfi_func(x), dtype=np.float64)
 
         g, m_diag, n_probe_evals, n_reused_this_iter = _fit_gradient_and_diagonal_model(
             bb_func,
@@ -735,6 +789,7 @@ def qfi_tr(
             harmonic_min=p.harmonic_min,
             harmonic_max=p.harmonic_max,
             harmonic_convergence_tol=p.harmonic_convergence_tol,
+            max_workers=p.max_workers,
             axes_to_fit=axes_to_fit,
             g_stale=g_prev,
             m_diag_stale=m_diag_prev,
@@ -742,6 +797,9 @@ def qfi_tr(
             qfi=qfi,
             gp_axis_probe_max_dist=p.gp_axis_probe_max_dist,
         )
+        if qfi_future is not None:
+            qfi = np.asarray(qfi_future.result(), dtype=np.float64)
+            qfi_executor.shutdown()
         nfev += n_probe_evals
         n_axis_probe_reuses += n_reused_this_iter
         g_prev, m_diag_prev = g, m_diag
