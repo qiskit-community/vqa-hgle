@@ -168,7 +168,7 @@ class HGLESampler:
             np.sum(
                 [
                     np.real(coeff)
-                    for pauli, coeff in zip(cost_operator.paulis, cost_operator.coeffs)
+                    for pauli, coeff in zip(cost_operator.paulis, cost_operator.coeffs, strict=False)
                     if str(pauli).count("Z") == 0
                     and "X" not in str(pauli)
                     and "Y" not in str(pauli)
@@ -414,7 +414,6 @@ class HGLESampler:
             >>> result = minimize(hgle, x0, method="L-BFGS-B", jac=hgle.gradient)
         """
         params = np.asarray(params, dtype=np.float64)
-        n = len(params)
 
         if method == "param-shift":
             return self._gradient_param_shift_batched(params)
@@ -465,7 +464,7 @@ class HGLESampler:
 
         # Compute HGLE energy for each shifted parameter set
         energies = []
-        for idx, pub_result in enumerate(results):
+        for _idx, pub_result in enumerate(results):
             counts = _extract_counts(pub_result)
 
             if self._is_higher_order:

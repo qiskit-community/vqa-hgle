@@ -277,7 +277,7 @@ class TestSafeSVD:
         A = np.outer(np.random.randn(30), np.random.randn(20))
         A += np.outer(np.random.randn(30), np.random.randn(20))
 
-        U, S, Vh = safe_svd(A)
+        _U, S, _Vh = safe_svd(A)
 
         # Should have only 2 significant singular values
         assert S[0] > 1e-10
@@ -287,14 +287,14 @@ class TestSafeSVD:
     def test_zero_matrix(self):
         """Test SVD on zero matrix."""
         A = np.zeros((20, 15))
-        U, S, Vh = safe_svd(A)
+        _U, S, _Vh = safe_svd(A)
 
         assert np.allclose(S, 0)
 
     def test_identity_matrix(self):
         """Test SVD on identity matrix."""
         A = np.eye(20)
-        U, S, Vh = safe_svd(A)
+        _U, S, _Vh = safe_svd(A)
 
         assert np.allclose(S, 1)
 
@@ -316,7 +316,7 @@ class TestAutoBackendSelection:
         """Test that small matrices use numpy/scipy backend."""
         # 50x50 = 2500 elements, below 100k threshold
         A = np.random.randn(50, 50)
-        U, S, Vh = safe_svd(A, prefer="auto")
+        U, _S, _Vh = safe_svd(A, prefer="auto")
 
         # Just verify it works - we can't easily check which backend was used
         assert U.shape == (50, 50)
@@ -325,7 +325,7 @@ class TestAutoBackendSelection:
         """Test that large matrices use torch backend if available."""
         # 500x500 = 250k elements, above 100k threshold
         A = np.random.randn(500, 500)
-        U, S, Vh = safe_svd(A, prefer="auto")
+        U, _S, _Vh = safe_svd(A, prefer="auto")
 
         assert U.shape == (500, 500)
 

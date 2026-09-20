@@ -527,7 +527,7 @@ def _fit_gradient_and_diagonal_model(
         else:
             models = [fit_one(j) for j in indices]
 
-        for j, model in zip(indices, models):
+        for j, model in zip(indices, models, strict=False):
             g[j] = model.gradient
             m_diag[j] = model.curvature
             n_probe_evals += 2 * model.harmonic + 1
@@ -738,7 +738,6 @@ def qfi_tr(
         and not p.harmonic_aware
         and 0 < p.axes_per_iteration < n
     )
-    all_axes = np.arange(n)
     cursor = 0
     g_prev: NDArray[np.float64] | None = None
     m_diag_prev: NDArray[np.float64] | None = None

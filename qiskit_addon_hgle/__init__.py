@@ -104,84 +104,84 @@ from .transpilation import (
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
 
 __all__ = [
-    # Linear Algebra Utilities (GPU-accelerated SVD)
-    "safe_svd",
-    "get_svd_backend",
-    "is_gpu_available",
-    # Layer 1: Pure Functions - Compression
-    "compress_feature_matrix",
-    "compute_leverage_scores",
-    "compute_effective_rank",
-    "compute_kappa_r",
-    "hgle_energy_estimate",
-    "CompressionResult",
-    # Layer 1: Pure Functions - Features (Ising/2-local)
-    "build_ising_features",
-    "build_ising_features_with_counts",
-    "extract_ising_structure",
-    "compute_ising_energy",
-    # Layer 1: Pure Functions - Features (Higher-order/k-local)
-    "build_higher_order_features",
-    "build_higher_order_features_with_counts",
-    "extract_higher_order_structure",
-    "compute_higher_order_energy",
-    "get_hamiltonian_locality",
-    "is_ising_hamiltonian",
-    # Layer 1: Pure Functions - Diagnostics
-    "compute_eds",
-    "compute_scs",
-    "compute_wcs",
-    "compute_sss",
-    "compute_hes",
-    "HESDiagnostics",
-    # Layer 2: HGLE Sampler
-    "HGLESampler",
-    "HGLEConfig",
-    "HGLEEvaluation",
-    "DirectAerSamplerAdapter",
+    "HAS_ANNOTATED_ANSATZ",
+    # Transpilation Utilities
+    "HAS_QOPT_BEST_PRACTICES",
+    "HAS_TRANSPILATION_PASSES",
+    # Layer 4: Algorithm Interface
+    "HGLE",
+    "AdaptiveConfig",
     # Layer 3: Adaptive HGLE
     "AdaptiveHGLE",
-    "AdaptiveConfig",
+    "AxisModelMismatchError",
     "CELAdaptiveHGLE",
     "CELConfig",
     "CELRetuneConfig",
     "CELRetuneResult",
-    "run_with_cel_retuning",
-    # Layer 4: Algorithm Interface
-    "HGLE",
-    "HGLEResult",
-    # Trust-Region Optimizer
-    "HGLETrustRegion",
-    "TrustRegionConfig",
-    "TrustRegionResult",
-    # DFO Trust-Region Optimizer
-    "DFOTrustRegion",
-    "DFOConfig",
-    # QFI Trust-Region Optimizer
-    "QFITrustRegion",
-    "QFIConfig",
-    "AxisModelMismatchError",
-    "qfi_lincomb_qgt",
-    "qfi_manual_overlap",
+    "CachedCompression",
+    "CompressionResult",
     # Compression Strategies
     "CompressionStrategy",
-    "LeverageCompression",
+    "DFOConfig",
+    # DFO Trust-Region Optimizer
+    "DFOTrustRegion",
+    "DirectAerSamplerAdapter",
     "DirectCompression",
-    "CachedCompression",
+    "HESDiagnostics",
+    "HGLEConfig",
+    "HGLEEvaluation",
+    "HGLEResult",
+    # Layer 2: HGLE Sampler
+    "HGLESampler",
+    # Trust-Region Optimizer
+    "HGLETrustRegion",
+    "LABSSystem",
+    "LeverageCompression",
+    "MISSystem",
+    "MaxCutSystem",
+    "QFIConfig",
+    # QFI Trust-Region Optimizer
+    "QFITrustRegion",
     # Problem-Specific Systems
     "SystemDefinition",
-    "MaxCutSystem",
-    "MISSystem",
-    "LABSSystem",
-    # Transpilation Utilities
-    "HAS_QOPT_BEST_PRACTICES",
-    "HAS_ANNOTATED_ANSATZ",
-    "HAS_TRANSPILATION_PASSES",
     "TranspilationConfig",
-    "create_qaoa_ansatz",
+    "TrustRegionConfig",
+    "TrustRegionResult",
+    # Layer 1: Pure Functions - Features (Higher-order/k-local)
+    "build_higher_order_features",
+    "build_higher_order_features_with_counts",
+    # Layer 1: Pure Functions - Features (Ising/2-local)
+    "build_ising_features",
+    "build_ising_features_with_counts",
+    # Layer 1: Pure Functions - Compression
+    "compress_feature_matrix",
+    # Layer 1: Pure Functions - Diagnostics
+    "compute_eds",
+    "compute_effective_rank",
+    "compute_hes",
+    "compute_higher_order_energy",
+    "compute_ising_energy",
+    "compute_kappa_r",
+    "compute_leverage_scores",
+    "compute_scs",
+    "compute_sss",
+    "compute_wcs",
     "create_pass_manager",
-    "transpile_qaoa_circuit",
+    "create_qaoa_ansatz",
+    "extract_higher_order_structure",
+    "extract_ising_structure",
+    "get_hamiltonian_locality",
     "get_optimization_status",
+    "get_svd_backend",
+    "hgle_energy_estimate",
+    "is_gpu_available",
+    "is_ising_hamiltonian",
+    "qfi_lincomb_qgt",
+    "qfi_manual_overlap",
+    "run_with_cel_retuning",
+    # Linear Algebra Utilities (GPU-accelerated SVD)
+    "safe_svd",
+    "transpile_qaoa_circuit",
 ]
 
 __version__ = "0.1.0"

@@ -996,7 +996,7 @@ class TestHarmonicAwareMaxWorkers:
             return float(np.sum(np.cos(point)))
 
         gp = GPSurrogate()
-        g, m_diag, n_probe_evals, n_reused = _fit_gradient_and_diagonal_model(
+        _g, _m_diag, n_probe_evals, n_reused = _fit_gradient_and_diagonal_model(
             bb_func,
             x0,
             n,

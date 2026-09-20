@@ -282,7 +282,7 @@ def trust_sub(g, H, delta):
     if key == 0:
         laminit_arr = np.array([[laminit]])
         if _secular_eqn(laminit_arr, eigval, alpha, delta) > 0:
-            b, c, count = rfzero(
+            b, _c, _count = rfzero(
                 laminit, itbnd, eigval, alpha, delta, tol
             )
 
@@ -290,7 +290,7 @@ def trust_sub(g, H, delta):
                 lambda_0 = b
                 key = 2
                 lam = lambda_0 * np.ones((n, 1))
-                coeff, s, nrms, w = _compute_step(alpha, eigval, coeff, V, lam)
+                coeff, s, nrms, _w = _compute_step(alpha, eigval, coeff, V, lam)
 
                 if nrms > b_factor * delta or nrms < s_factor * delta:
                     key = 5
@@ -311,19 +311,19 @@ def trust_sub(g, H, delta):
             arg = np.abs(eigval + lam) < eps_threshold
             alpha[arg] = 0.0
 
-        coeff, s, nrms, w = _compute_step(alpha, eigval, coeff, V, lam)
+        coeff, s, nrms, _w = _compute_step(alpha, eigval, coeff, V, lam)
 
         if key > 2 and nrms < s_factor * delta:
             beta = np.sqrt(delta**2 - nrms**2)
             s = s + beta * sig * V[:, jmin].reshape(n, 1)
 
         if key > 2 and nrms > b_factor * delta:
-            b, c, count = rfzero(
+            b, _c, _count = rfzero(
                 laminit, itbnd, eigval, alpha, delta, tol
             )
             lambda_0 = b
             lam = lambda_0 * np.ones((n, 1))
-            coeff, s, nrms, w = _compute_step(alpha, eigval, coeff, V, lam)
+            coeff, s, nrms, _w = _compute_step(alpha, eigval, coeff, V, lam)
 
     # Compute predicted reduction
     s_flat = s.flatten()

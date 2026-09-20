@@ -217,7 +217,6 @@ def dfo_tr(
     gamma2 = params.gamma2
     max_iter = params.maxfev
     eta0 = params.eta0
-    eta1 = params.eta1
     eta2 = params.eta2
     tol_f = params.tol_f
     tol_norm_g = params.tol_norm_g

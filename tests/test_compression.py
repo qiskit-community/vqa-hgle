@@ -1,5 +1,7 @@
 """Tests for compression module."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -40,7 +42,7 @@ class TestCompressionResult:
             singular_values=np.array([1.0]),
             leverage_scores=np.array([1.0]),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(dataclasses.FrozenInstanceError):
             result.energy = 2.0
 
 

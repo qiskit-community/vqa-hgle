@@ -286,7 +286,7 @@ class TestSignConventionRegression:
             return float(np.cos(x[0]))
 
         x0 = np.array([0.0])
-        g, m_diag, _, _ = _fit_gradient_and_diagonal_model(
+        _g, m_diag, _, _ = _fit_gradient_and_diagonal_model(
             dome, x0, n=1, shift=np.pi / 2, f_center=dome(x0)
         )
 

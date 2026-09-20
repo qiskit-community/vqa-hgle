@@ -156,7 +156,7 @@ def extract_ising_structure(
     local_coeffs = np.zeros(n_qubits)
     edge_coeffs: dict[tuple[int, int], float] = {}
 
-    for pauli, coeff in zip(operator.paulis, operator.coeffs):
+    for pauli, coeff in zip(operator.paulis, operator.coeffs, strict=False):
         pauli_str = str(pauli)
 
         z_positions = [i for i, c in enumerate(reversed(pauli_str)) if c == "Z"]

@@ -131,7 +131,7 @@ class TestGPSurrogateAddAndPredict:
         for x in xs:
             gp.add(x, _quadratic(x))
 
-        mean, std = gp.predict(np.array([0.01, 0.01]), qfi, max_dist=1.0)
+        mean, _std = gp.predict(np.array([0.01, 0.01]), qfi, max_dist=1.0)
         assert not np.isnan(mean)
 
     def test_n_points_tracks_added_points(self):

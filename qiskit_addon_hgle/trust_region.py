@@ -211,7 +211,7 @@ class HGLETrustRegion:
         value_history = [value] if track_history else None
         radius_history = [radius] if track_history else None
 
-        for iteration in range(self.config.max_iterations):
+        for _iteration in range(self.config.max_iterations):
             probes = self._generate_probes(radius)
 
             values = [value]

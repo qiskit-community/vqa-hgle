@@ -1,7 +1,5 @@
 """End-to-end tests for QAOA with HGLE on MaxCut problems."""
 
-from typing import Union
-
 import numpy as np
 import pytest
 from qiskit.circuit.library import QAOAAnsatz
@@ -18,7 +16,7 @@ from qiskit_addon_hgle.utils import maxcut_operator
 
 from .conftest import decompose_qaoa_circuit, get_fast_sampler
 
-GraphEdge = Union[tuple[int, int], tuple[int, int, float|int]]
+GraphEdge = tuple[int, int] | tuple[int, int, float | int]
 
 def brute_force_maxcut(edges: list[GraphEdge],
                        n_qubits: int,
@@ -251,8 +249,6 @@ class TestMaxCutE2E:
         hgle = HGLE(sampler, ansatz, optimizer="adaptive")
         result = hgle.compute_minimum_eigenvalue(cost_op)
 
-        found_energy = result.eigenvalue
-
         opt_circuit = result.optimal_circuit
         sv = Statevector(opt_circuit)
         probs = sv.probabilities_dict()
@@ -280,7 +276,6 @@ class TestHGLEDiagnosticsE2E:
     def test_hes_diagnostics_interpretation(self):
         """Test HES diagnostics and their interpretation."""
         edges = [(0, 1), (1, 2), (2, 3), (3, 0)]
-        n_qubits = 4
 
         cost_op = maxcut_operator(edges)
         ansatz = QAOAAnsatz(cost_op, reps=1)
@@ -389,7 +384,7 @@ class TestLargeGraphs:
         print("\n=== 12-Node ER Graph (p=0.5, dense) ===")
         print(f"Number of edges: {len(edges)}")
 
-        optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
+        optimal_cut, _optimal_bitstring = brute_force_maxcut(edges, n_qubits)
         print(f"Optimal cut: {optimal_cut}")
 
         cost_op = maxcut_operator(edges)
@@ -466,7 +461,7 @@ class TestLargeGraphs:
         print("\n=== 12-Node Weighted ER Graph ===")
         print(f"Number of edges: {len(edges)}")
 
-        optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
+        optimal_cut, _optimal_bitstring = brute_force_maxcut(edges, n_qubits)
         print(f"Optimal cut: {optimal_cut:.2f}")
 
         cost_op = maxcut_operator(edges)

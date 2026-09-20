@@ -210,8 +210,8 @@ def qfi_manual_overlap(
 
     def overlap_circuit(shift: NDArray[np.float64]) -> QuantumCircuit:
         shifted = theta_values + shift
-        bound0 = ansatz.assign_parameters(dict(zip(parameters, theta_values)))
-        bound1 = ansatz.assign_parameters(dict(zip(parameters, shifted)))
+        bound0 = ansatz.assign_parameters(dict(zip(parameters, theta_values, strict=False)))
+        bound1 = ansatz.assign_parameters(dict(zip(parameters, shifted, strict=False)))
         circuit = bound0.compose(bound1.inverse())
         return circuit
 

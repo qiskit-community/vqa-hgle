@@ -107,7 +107,6 @@ def warm_start_points(
         List of sampled points (``x0`` itself not included -- the caller
         already evaluates that separately as the initial center).
     """
-    n = len(x0)
     eigvals, eigvecs = np.linalg.eigh(qfi)
     mask = eigvals > 1e-10
     if not np.any(mask):

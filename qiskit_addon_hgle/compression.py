@@ -147,7 +147,7 @@ def hgle_energy_estimate(
 
     r_eff = max(1, min(rank, min(n_samples, d) - 1))
 
-    leverage_scores, U_r = _compute_leverage_scores_with_basis(A, r_eff)
+    leverage_scores, _U_r = _compute_leverage_scores_with_basis(A, r_eff)
 
     lev_sum = np.sum(leverage_scores)
     if lev_sum < 1e-12:

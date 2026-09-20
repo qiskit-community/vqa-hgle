@@ -22,9 +22,9 @@ from .direct import DirectCompression
 from .leverage import LeverageCompression
 
 __all__ = [
+    "CachedCompression",
     # Strategy protocol and implementations
     "CompressionStrategy",
-    "LeverageCompression",
     "DirectCompression",
-    "CachedCompression",
+    "LeverageCompression",
 ]

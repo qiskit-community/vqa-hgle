@@ -24,15 +24,15 @@ from .labs import (
 )
 
 __all__ = [
+    "bitstring_to_sequence",
+    "brute_force_labs",
     # Graph utilities
     "graph_to_ising_operator",
-    "maxcut_operator",
+    "labs_autocorrelation",
+    "labs_energy",
     # LABS utilities
     "labs_hamiltonian",
-    "labs_energy",
     "labs_merit_factor",
-    "labs_autocorrelation",
-    "brute_force_labs",
-    "bitstring_to_sequence",
+    "maxcut_operator",
     "sequence_to_bitstring",
 ]

@@ -289,7 +289,7 @@ class HGLE:
             eval_count = objective.eval_count
 
         param_dict = {}
-        for param, value in zip(self._ansatz.parameters, optimal_point):
+        for param, value in zip(self._ansatz.parameters, optimal_point, strict=False):
             param_dict[param] = value
 
         optimal_circuit = self._ansatz.assign_parameters(optimal_point)

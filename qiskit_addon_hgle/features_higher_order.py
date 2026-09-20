@@ -64,7 +64,7 @@ def extract_higher_order_structure(
         k: {} for k in range(1, max_locality + 1)
     }
 
-    for pauli, coeff in zip(operator.paulis, operator.coeffs):
+    for pauli, coeff in zip(operator.paulis, operator.coeffs, strict=False):
         pauli_str = str(pauli)
 
         # Find positions of each Pauli type

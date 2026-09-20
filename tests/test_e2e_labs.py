@@ -52,7 +52,7 @@ class TestLABSDirectVQE:
         H = labs_hamiltonian(n)
 
         # Get optimal for comparison
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=2)
         estimator = StatevectorEstimator()
@@ -93,7 +93,7 @@ class TestLABSDirectVQE:
         n = 7
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=2)
         estimator = StatevectorEstimator()
@@ -114,7 +114,7 @@ class TestLABSDirectVQE:
 
         result = minimize(vqe_objective, x0, method="COBYLA", options={"maxiter": 200})
 
-        best_bs, prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
+        best_bs, _prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
         found_energy, found_merit, _ = evaluate_labs_solution(best_bs, n)
 
         print(f"\n=== Direct VQE LABS (n={n}) ===")
@@ -134,7 +134,7 @@ class TestLABSWithHGLE:
         n = 5
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
@@ -175,7 +175,7 @@ class TestLABSWithHGLE:
         n = 7
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
@@ -192,7 +192,7 @@ class TestLABSWithHGLE:
 
         result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 200})
 
-        best_bs, prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
+        best_bs, _prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
         found_energy, found_merit, _ = evaluate_labs_solution(best_bs, n)
 
         print(f"\n=== HGLE LABS (n={n}) ===")
@@ -213,7 +213,7 @@ class TestLABSComparison:
         n = 5
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=2)
         sampler = StatevectorSampler()
@@ -247,8 +247,8 @@ class TestLABSComparison:
         result_vqe = minimize(vqe_objective, x0.copy(), method="COBYLA", options={"maxiter": maxiter})
 
         # Get solutions
-        hgle_bs, hgle_prob = get_best_bitstring_from_circuit(ansatz, result_hgle.x, n)
-        vqe_bs, vqe_prob = get_best_bitstring_from_circuit(ansatz, result_vqe.x, n)
+        hgle_bs, _hgle_prob = get_best_bitstring_from_circuit(ansatz, result_hgle.x, n)
+        vqe_bs, _vqe_prob = get_best_bitstring_from_circuit(ansatz, result_vqe.x, n)
 
         hgle_labs_energy, hgle_merit, _ = evaluate_labs_solution(hgle_bs, n)
         vqe_labs_energy, vqe_merit, _ = evaluate_labs_solution(vqe_bs, n)
@@ -276,7 +276,7 @@ class TestLABSComparison:
         n = 6
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, opt_merit = brute_force_labs(n)
 
         ansatz = real_amplitudes(n, reps=2, entanglement="linear")
         sampler = StatevectorSampler()
@@ -340,7 +340,7 @@ class TestAdaptiveHGLELABS:
 
         result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 100})
 
-        best_bs, prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
+        best_bs, _prob = get_best_bitstring_from_circuit(ansatz, result.x, n)
         found_energy, found_merit, _ = evaluate_labs_solution(best_bs, n)
 
         print(f"\n=== AdaptiveHGLE LABS (n={n}) ===")
@@ -364,13 +364,12 @@ class TestLABSSolutionQuality:
         n = 5
         H = labs_hamiltonian(n)
 
-        opt_energy, opt_bitstring, opt_merit = brute_force_labs(n)
+        opt_energy, _opt_bitstring, _opt_merit = brute_force_labs(n)
 
         ansatz = efficient_su2(n, reps=3)  # More expressive ansatz
         sampler = StatevectorSampler()
 
         # Try multiple random starts - LABS is a hard optimization problem
-        best_result = None
         best_labs_energy = float("inf")
 
         for seed in [42, 123, 456, 789, 999]:
@@ -389,7 +388,6 @@ class TestLABSSolutionQuality:
 
             if labs_energy_found < best_labs_energy:
                 best_labs_energy = labs_energy_found
-                best_result = result
 
         approximation_ratio = opt_energy / best_labs_energy if best_labs_energy > 0 else 0
 

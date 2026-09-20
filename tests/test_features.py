@@ -73,7 +73,7 @@ class TestBuildIsingFeatures:
         edges = [(0, 1)]
         coefficients = np.array([0.0, 0.0, 1.0])
 
-        A, E = build_ising_features(counts, edges, coefficients)
+        _A, E = build_ising_features(counts, edges, coefficients)
 
         assert np.isclose(E[0], 1.0)
         assert np.isclose(E[1], 1.0)
@@ -97,7 +97,7 @@ class TestBuildIsingFeaturesWithCounts:
         counts = {"00": 50, "11": 100}
         edges = [(0, 1)]
 
-        A, E, counts_arr = build_ising_features_with_counts(counts, edges)
+        _A, _E, counts_arr = build_ising_features_with_counts(counts, edges)
 
         assert len(counts_arr) == 2
         assert set(counts_arr) == {50, 100}
@@ -119,7 +119,7 @@ class TestExtractIsingStructure:
         """Test extraction of ZZ terms."""
         op = SparsePauliOp.from_list([("ZZI", 0.5), ("IZZ", 0.3)])
 
-        edges, coeffs = extract_ising_structure(op)
+        edges, _coeffs = extract_ising_structure(op)
 
         assert len(edges) == 2
         assert (0, 1) in edges or (1, 0) in edges
@@ -171,7 +171,7 @@ class TestExtractIsingStructure:
         """Test that identity terms are ignored."""
         op = SparsePauliOp.from_list([("II", 1.0), ("ZZ", 0.5)])
 
-        edges, coeffs = extract_ising_structure(op)
+        edges, _coeffs = extract_ising_structure(op)
 
         assert len(edges) == 1
 

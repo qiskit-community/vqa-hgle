@@ -567,7 +567,7 @@ class TestEnergyConvergence:
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-        result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 30})
+        minimize(hgle, x0, method="COBYLA", options={"maxiter": 30})
 
         # Verify history is recorded
         assert len(hgle.energy_history) == hgle.eval_count
@@ -597,7 +597,7 @@ class TestEnergyConvergence:
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-        result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
+        minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
 
         initial_energy = hgle.energy_history[0]
         final_energy = hgle.energy_history[-1]
@@ -632,7 +632,7 @@ class TestEnergyConvergence:
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-        result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 20})
+        minimize(hgle, x0, method="COBYLA", options={"maxiter": 20})
 
         assert len(hgle.kappa_history) > 0
         assert all(0 <= k <= 1 for k in hgle.kappa_history), "kappa should be in [0, 1]"
@@ -659,7 +659,7 @@ class TestEnergyConvergence:
         np.random.seed(42)
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
-        result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 20})
+        minimize(hgle, x0, method="COBYLA", options={"maxiter": 20})
 
         assert len(hgle.hes_history) > 0, "HES history should be recorded"
         assert all(0 <= h <= 1 for h in hgle.hes_history), "HES should be in [0, 1]"
@@ -754,7 +754,7 @@ class TestAnsatzComparison:
             print(f"{name:<20} {ansatz.num_parameters:<8} {result.fun:<12.4f} {hgle.eval_count:<8}")
 
         # All should produce reasonable results
-        for name, r in results.items():
+        for _name, r in results.items():
             assert r["energy"] is not None
             assert r["evals"] > 0
 

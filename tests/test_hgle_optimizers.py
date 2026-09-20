@@ -171,7 +171,7 @@ class TestOptimizerOptions:
 
     def test_default_options_used(self, simple_setup):
         """Test that default options are applied when none provided."""
-        sampler, ansatz, cost_op = simple_setup
+        sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(sampler, ansatz, optimizer="Powell")
         defaults = hgle._get_default_options("Powell")
@@ -478,7 +478,7 @@ class TestQFIOptimizerDispatch:
 
     def test_qfi_trust_region_case_insensitive(self, simple_setup):
         """Test that the optimizer string match is case-insensitive."""
-        sampler, ansatz, cost_op = simple_setup
+        sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(
             sampler, ansatz,

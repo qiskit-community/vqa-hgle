@@ -71,9 +71,6 @@ class TestComputeEDS:
     def test_wide_spread(self):
         """Test EDS with wide energy spread relative to std."""
         energies = np.array([-10.0, 10.0])
-        e_std = np.std(energies)
-        e_range = 20.0
-        delta_norm = e_range / e_std
 
         eds = compute_eds(energies)
 

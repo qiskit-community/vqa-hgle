@@ -202,7 +202,7 @@ class TestMaxCutSystem:
         identity_coeff = 0.0
         zz_coeffs = {}
 
-        for pauli, coeff in zip(H.paulis, H.coeffs):
+        for pauli, coeff in zip(H.paulis, H.coeffs, strict=False):
             pauli_str = str(pauli)
             z_positions = [i for i, c in enumerate(reversed(pauli_str)) if c == "Z"]
 

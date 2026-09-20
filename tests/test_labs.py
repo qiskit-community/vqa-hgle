@@ -278,7 +278,7 @@ class TestHigherOrderFeatures:
         interactions = [(0,), (1,), (0, 1), (0, 1, 2, 3)]
         counts = {"0000": 100, "1010": 200, "1111": 150}
 
-        A, energies = build_higher_order_features(counts, interactions)
+        A, _energies = build_higher_order_features(counts, interactions)
 
         assert A.shape == (3, 4)  # 3 bitstrings, 4 features
 
@@ -434,7 +434,7 @@ class TestLABSWithHGLE:
         n = 5
 
         # Get optimal solution for comparison
-        best_energy, best_bitstring, _ = brute_force_labs(n)
+        best_energy, _best_bitstring, _ = brute_force_labs(n)
 
         H = labs_hamiltonian(n)
         ansatz = efficient_su2(n, reps=2)

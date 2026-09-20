@@ -59,7 +59,7 @@ class TestMISE2E:
         edges = [(0, 1), (1, 2), (0, 2)]
         n_qubits = 3
 
-        optimal_size, optimal_bs = brute_force_mis(edges, n_qubits)
+        optimal_size, _optimal_bs = brute_force_mis(edges, n_qubits)
         assert optimal_size == 1
 
         system = MISSystem(n_qubits, edges, penalty=2.0)
@@ -110,7 +110,7 @@ class TestMISE2E:
         n_qubits = 6
         edges = [(0, i) for i in range(1, n_qubits)]  # center = 0
 
-        optimal_size, optimal_bs = brute_force_mis(edges, n_qubits)
+        optimal_size, _optimal_bs = brute_force_mis(edges, n_qubits)
         print(f"\n=== Star Graph MIS ({n_qubits} nodes) ===")
         print(f"Optimal size: {optimal_size}")
         assert optimal_size == n_qubits - 1  # all leaves, no center
@@ -143,7 +143,7 @@ class TestMISE2E:
         n_qubits = 6
         edges = [(i, (i + 1) % n_qubits) for i in range(n_qubits)]
 
-        optimal_size, optimal_bs = brute_force_mis(edges, n_qubits)
+        optimal_size, _optimal_bs = brute_force_mis(edges, n_qubits)
         print(f"\n=== Cycle Graph MIS ({n_qubits} nodes) ===")
         print(f"Optimal size: {optimal_size}")
 
@@ -180,7 +180,7 @@ class TestMISE2E:
                 if np.random.random() < edge_prob:
                     edges.append((i, j))
 
-        optimal_size, optimal_bs = brute_force_mis(edges, n_qubits)
+        optimal_size, _optimal_bs = brute_force_mis(edges, n_qubits)
         print(f"\n=== Random ER Graph MIS ({n_qubits} nodes, {len(edges)} edges) ===")
         print(f"Optimal size: {optimal_size}")
 

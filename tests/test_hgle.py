@@ -81,7 +81,7 @@ class TestHGLE:
 
     def test_creation_adaptive(self, simple_setup):
         """Test creating HGLE with adaptive optimizer."""
-        sampler, ansatz, cost_op = simple_setup
+        sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(sampler, ansatz, optimizer="adaptive")
 
@@ -89,7 +89,7 @@ class TestHGLE:
 
     def test_creation_trust_region(self, simple_setup):
         """Test creating HGLE with trust-region optimizer."""
-        sampler, ansatz, cost_op = simple_setup
+        sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(sampler, ansatz, optimizer="trust-region")
 
@@ -183,7 +183,7 @@ class TestHGLE:
 
     def test_initial_point_property(self, simple_setup):
         """Test initial_point property getter and setter."""
-        sampler, ansatz, cost_op = simple_setup
+        sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(sampler, ansatz)
 
