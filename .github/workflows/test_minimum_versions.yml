@@ -1,0 +1,29 @@
+name: Test minimum versions
+
+# Installs the lowest dependency versions declared in pyproject.toml to ensure
+# the floor of each supported range still works. Pins are kept in
+# constraints_min.txt so this job and the pyproject lower bounds stay in sync.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python (minimum supported)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install package with minimum-version constraints
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c constraints_min.txt ".[test]"
+      - name: Report installed versions
+        run: python -m pip freeze
+      - name: Run test suite
+        run: pytest

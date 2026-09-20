@@ -1,0 +1,30 @@
+name: Test development versions
+
+# Installs Qiskit (and qiskit-algorithms) from their development branches to
+# catch upstream breakage before it lands in a release. Allowed to fail without
+# blocking, since it tracks unreleased code.
+
+on:
+  schedule:
+    # Weekly, Monday 05:17 UTC (off-peak minute to avoid the top of the hour).
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package plus development Qiskit
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[test]"
+          python -m pip install --upgrade "git+https://github.com/Qiskit/qiskit.git"
+      - name: Report installed versions
+        run: python -m pip freeze
+      - name: Run test suite
+        run: pytest
