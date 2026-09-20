@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Question or discussion
+    url: https://quantumcomputing.stackexchange.com/questions/tagged/qiskit
+    about: For usage questions, please ask on Quantum Computing Stack Exchange with the `qiskit` tag.
+  - name: 🔒 Security vulnerability
+    url: https://github.com/qiskit-community/qiskit-addon-hgle/security/advisories/new
+    about: Please report security issues privately via GitHub security advisories (see SECURITY.md).

@@ -5,7 +5,7 @@ The [Contributing to Qiskit](https://github.com/Qiskit/qiskit/blob/main/CONTRIBU
 useful starting point, as this package builds on [Qiskit].
 
 This package is written in [Python] and uses [tox] as a testing framework. The available `tox`
-test environments (`py310`, `lint`, `docs`) are defined in [`tox.ini`](tox.ini). Tests live under
+test environments (`py310`, `lint`, `type`, `docs`) are defined in [`tox.ini`](tox.ini). Tests live under
 [`tests/`](tests/) and are run with [pytest].
 
 Project configuration, including information about dependencies, is stored in [`pyproject.toml`](pyproject.toml).
