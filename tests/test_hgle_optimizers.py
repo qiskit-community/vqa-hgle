@@ -109,7 +109,8 @@ class TestGradientFreeOptimizers:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer=optimizer,
             optimizer_options={"maxiter": 10},
         )
@@ -129,7 +130,8 @@ class TestGradientBasedOptimizers:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer=optimizer,
             optimizer_options={"maxiter": 10},
         )
@@ -144,7 +146,8 @@ class TestGradientBasedOptimizers:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="TNC",
             optimizer_options={"maxfun": 10},
         )
@@ -161,7 +164,8 @@ class TestOptimizerOptions:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="COBYLA",
             optimizer_options={"maxiter": 5, "rhobeg": 0.1},
         )
@@ -190,7 +194,8 @@ class TestBoundsSupport:
 
         bounds = [(-np.pi, np.pi)] * ansatz.num_parameters
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="L-BFGS-B",
             bounds=bounds,
             optimizer_options={"maxiter": 10},
@@ -207,7 +212,8 @@ class TestBoundsSupport:
 
         bounds = [(0, np.pi)] * ansatz.num_parameters
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="SLSQP",
             bounds=bounds,
             optimizer_options={"maxiter": 10},
@@ -225,7 +231,8 @@ class TestBoundsSupport:
         bounds = [(-1.0, 1.0)] * ansatz.num_parameters
         initial_point = np.zeros(ansatz.num_parameters)
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="TNC",
             bounds=bounds,
             initial_point=initial_point,
@@ -246,7 +253,8 @@ class TestBoundsSupport:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             hgle = HGLE(
-                sampler, ansatz,
+                sampler,
+                ansatz,
                 optimizer="COBYLA",
                 bounds=bounds,
                 optimizer_options={"maxiter": 5},
@@ -345,7 +353,9 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
@@ -358,7 +368,9 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
@@ -373,7 +385,9 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
@@ -395,7 +409,9 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
@@ -409,7 +425,9 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
@@ -426,13 +444,15 @@ class TestGradientMethod:
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=HGLEConfig(track_diagnostics=False),
         )
 
         params = np.array([0.3, 0.7])
         grad_ps = hgle_sampler.gradient(params, method="param-shift")
-        grad_central = hgle_sampler.gradient(params, method="central", epsilon=np.pi/2)
+        grad_central = hgle_sampler.gradient(params, method="central", epsilon=np.pi / 2)
 
         # Param-shift with shift=π/2 should be similar to central diff with ε=π/2
         # (they use the same formula, just param-shift is batched)
@@ -444,7 +464,8 @@ class TestGradientMethod:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="L-BFGS-B",
             optimizer_options={"maxiter": 5},
         )
@@ -465,7 +486,8 @@ class TestQFIOptimizerDispatch:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="qfi-trust-region",
             qfi_config=QFIConfig(max_iterations=10),
             initial_point=np.array([0.3, 0.5]),
@@ -481,7 +503,8 @@ class TestQFIOptimizerDispatch:
         sampler, ansatz, _cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="QFI-Trust-Region",
             initial_point=np.array([0.3, 0.5]),
         )
@@ -492,7 +515,8 @@ class TestQFIOptimizerDispatch:
         sampler, ansatz, cost_op = simple_setup
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="qfi-trust-region",
             initial_point=np.array([0.3, 0.5]),
         )
@@ -516,7 +540,8 @@ class TestQFIOptimizerDispatch:
         monkeypatch.setattr(hgle_module.QFITrustRegion, "minimize", spy_minimize)
 
         hgle = HGLE(
-            sampler, ansatz,
+            sampler,
+            ansatz,
             optimizer="qfi-trust-region",
             initial_point=np.array([0.3, 0.5]),
         )
@@ -549,7 +574,8 @@ class TestIntegration:
 
         for opt in optimizers_to_test:
             hgle = HGLE(
-                sampler, ansatz,
+                sampler,
+                ansatz,
                 optimizer=opt,
                 initial_point=initial_point.copy(),
                 optimizer_options={"maxiter": 50},

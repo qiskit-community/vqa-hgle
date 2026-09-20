@@ -119,11 +119,13 @@ class TestCreateQAOAAnsatz:
     def test_works_with_weighted_operator(self):
         """Test with weighted cost operator."""
         # Weighted MaxCut
-        cost_op = SparsePauliOp.from_list([
-            ("ZZI", 0.5),
-            ("ZIZ", 1.0),
-            ("IZZ", 0.75),
-        ])
+        cost_op = SparsePauliOp.from_list(
+            [
+                ("ZZI", 0.5),
+                ("ZIZ", 1.0),
+                ("IZZ", 0.75),
+            ]
+        )
 
         ansatz = create_qaoa_ansatz(cost_op, reps=2)
         assert ansatz.num_qubits == 3

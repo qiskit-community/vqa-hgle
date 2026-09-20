@@ -15,9 +15,7 @@ from qiskit_addon_hgle import (
 from qiskit_addon_hgle.systems import MISSystem
 
 
-def brute_force_mis(
-    edges: list[tuple[int, int]], n_qubits: int
-) -> tuple[int, str]:
+def brute_force_mis(edges: list[tuple[int, int]], n_qubits: int) -> tuple[int, str]:
     """Find optimal MIS solution by brute force enumeration.
 
     Args:

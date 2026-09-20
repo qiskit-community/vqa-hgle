@@ -68,9 +68,7 @@ def extract_higher_order_structure(
         pauli_str = str(pauli)
 
         # Find positions of each Pauli type
-        z_positions = tuple(
-            sorted(i for i, c in enumerate(reversed(pauli_str)) if c == "Z")
-        )
+        z_positions = tuple(sorted(i for i, c in enumerate(reversed(pauli_str)) if c == "Z"))
         x_positions = [i for i, c in enumerate(reversed(pauli_str)) if c == "X"]
         y_positions = [i for i, c in enumerate(reversed(pauli_str)) if c == "Y"]
 

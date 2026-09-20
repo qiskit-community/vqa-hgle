@@ -111,12 +111,8 @@ class TestDirectAerSamplerAdapterIndependence:
         adapter = DirectAerSamplerAdapter(backend, seed=42)
 
         params = np.array([0.5, 0.5])
-        counts_1 = _extract_counts(
-            adapter.run([(ansatz, params)], shots=500).result()[0]
-        )
-        counts_2 = _extract_counts(
-            adapter.run([(ansatz, params)], shots=500).result()[0]
-        )
+        counts_1 = _extract_counts(adapter.run([(ansatz, params)], shots=500).result()[0])
+        counts_2 = _extract_counts(adapter.run([(ansatz, params)], shots=500).result()[0])
 
         assert counts_1 != counts_2
 
@@ -146,12 +142,8 @@ class TestDirectAerSamplerAdapterIndependence:
         adapter = DirectAerSamplerAdapter(backend, fixed_seed_simulator=99)
 
         params = np.array([0.5, 0.5])
-        counts_1 = _extract_counts(
-            adapter.run([(ansatz, params)], shots=500).result()[0]
-        )
-        counts_2 = _extract_counts(
-            adapter.run([(ansatz, params)], shots=500).result()[0]
-        )
+        counts_1 = _extract_counts(adapter.run([(ansatz, params)], shots=500).result()[0])
+        counts_2 = _extract_counts(adapter.run([(ansatz, params)], shots=500).result()[0])
 
         assert counts_1 == counts_2
 
@@ -168,9 +160,7 @@ class TestDirectAerSamplerAdapterMatchesSamplerV2:
 
         backend = AerSimulator()
         direct_counts = _extract_counts(
-            DirectAerSamplerAdapter(backend, seed=1)
-            .run([(ansatz, params)], shots=2000)
-            .result()[0]
+            DirectAerSamplerAdapter(backend, seed=1).run([(ansatz, params)], shots=2000).result()[0]
         )
 
         aer_sampler = AerSampler(seed=1)

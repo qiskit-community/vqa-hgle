@@ -55,9 +55,7 @@ from qiskit.primitives import BaseEstimatorV2, BaseSamplerV2
 class QFIEstimator(Protocol):
     """Protocol for a callable that estimates the QFI matrix at a point."""
 
-    def __call__(
-        self, ansatz: QuantumCircuit, params: NDArray[np.float64]
-    ) -> NDArray[np.float64]:
+    def __call__(self, ansatz: QuantumCircuit, params: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return the QFI matrix ``F(params)`` for ``ansatz``."""
         ...
 

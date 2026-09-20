@@ -244,7 +244,9 @@ class TestLABSComparison:
             vqe_history.append(float(energy))
             return float(energy)
 
-        result_vqe = minimize(vqe_objective, x0.copy(), method="COBYLA", options={"maxiter": maxiter})
+        result_vqe = minimize(
+            vqe_objective, x0.copy(), method="COBYLA", options={"maxiter": maxiter}
+        )
 
         # Get solutions
         hgle_bs, _hgle_prob = get_best_bitstring_from_circuit(ansatz, result_hgle.x, n)
@@ -288,7 +290,9 @@ class TestLABSComparison:
 
         # HGLE
         hgle = HGLESampler(
-            sampler, ansatz, H,
+            sampler,
+            ansatz,
+            H,
             config=HGLEConfig(n_samples=512, rank=10),
         )
         result_hgle = minimize(hgle, x0.copy(), method="COBYLA", options={"maxiter": maxiter})
@@ -302,7 +306,9 @@ class TestLABSComparison:
             job = estimator.run([(ansatz, H, params)])
             return float(job.result()[0].data.evs)
 
-        result_vqe = minimize(vqe_objective, x0.copy(), method="COBYLA", options={"maxiter": maxiter})
+        result_vqe = minimize(
+            vqe_objective, x0.copy(), method="COBYLA", options={"maxiter": maxiter}
+        )
 
         hgle_bs, _ = get_best_bitstring_from_circuit(ansatz, result_hgle.x, n)
         vqe_bs, _ = get_best_bitstring_from_circuit(ansatz, result_vqe.x, n)
@@ -312,7 +318,9 @@ class TestLABSComparison:
 
         print(f"\n=== HGLE vs Direct VQE (LABS n={n}) ===")
         print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
-        print(f"\nHGLE: LABS_energy={hgle_labs_energy}, merit={hgle_merit:.2f}, evals={hgle.eval_count}")
+        print(
+            f"\nHGLE: LABS_energy={hgle_labs_energy}, merit={hgle_merit:.2f}, evals={hgle.eval_count}"
+        )
         print(f"VQE:  LABS_energy={vqe_labs_energy}, merit={vqe_merit:.2f}, evals={vqe_evals}")
 
         # Verify both methods work
@@ -374,7 +382,9 @@ class TestLABSSolutionQuality:
 
         for seed in [42, 123, 456, 789, 999]:
             hgle = HGLESampler(
-                sampler, ansatz, H,
+                sampler,
+                ansatz,
+                H,
                 config=HGLEConfig(n_samples=1024, rank=10),
             )
 

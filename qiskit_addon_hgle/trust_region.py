@@ -286,9 +286,7 @@ class HGLETrustRegion:
             probes.append(-e_i)
         return probes
 
-    def _fit_quadratic(
-        self, probes: list[NDArray], values: list[float]
-    ) -> tuple[NDArray, NDArray]:
+    def _fit_quadratic(self, probes: list[NDArray], values: list[float]) -> tuple[NDArray, NDArray]:
         """Fit quadratic model to probe values.
 
         Fits f(x) ≈ f(0) + g'x + (1/2)x'Hx using least squares.

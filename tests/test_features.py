@@ -54,7 +54,7 @@ class TestBuildIsingFeatures:
 
         assert A.shape == (1, 3)
         assert A[0, 0] == -1  # spin of qubit 0 (from reversed bitstring)
-        assert A[0, 1] == 1   # spin of qubit 1 (from reversed bitstring)
+        assert A[0, 1] == 1  # spin of qubit 1 (from reversed bitstring)
         assert A[0, 2] == -1  # spin[0] * spin[1] = -1 * 1 = -1
 
     def test_sqrt_count_weighting(self):

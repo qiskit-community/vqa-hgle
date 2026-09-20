@@ -1,6 +1,5 @@
 """Tests for AdaptiveHGLE."""
 
-
 import numpy as np
 import pytest
 from qiskit.circuit.library import QAOAAnsatz
@@ -337,7 +336,9 @@ class TestCELAdaptiveHGLE:
         cel_config = CELConfig(baseline_calls=3)
 
         adaptive = CELAdaptiveHGLE(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=AdaptiveConfig(n_pilot_samples=64),
             cel_config=cel_config,
         )
@@ -354,7 +355,9 @@ class TestCELAdaptiveHGLE:
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         sampler = StatevectorSampler()
         adaptive = CELAdaptiveHGLE(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=AdaptiveConfig(n_pilot_samples=64),
             cel_config=CELConfig(trigger_ratio=None),
         )
@@ -373,7 +376,9 @@ class TestCELAdaptiveHGLE:
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         sampler = StatevectorSampler()
         adaptive = CELAdaptiveHGLE(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=AdaptiveConfig(n_pilot_samples=64),
             cel_config=CELConfig(
                 trigger_ratio=2.0,
@@ -445,7 +450,9 @@ class TestCELAdaptiveHGLE:
         sampler = StatevectorSampler()
 
         adaptive = CELAdaptiveHGLE(
-            sampler, ansatz, cost_op,
+            sampler,
+            ansatz,
+            cost_op,
             config=AdaptiveConfig(n_pilot_samples=64),
             cel_config=CELConfig(trigger_ratio=1.5),
         )
@@ -522,7 +529,9 @@ class TestRunWithCelRetuning:
         def make_chunk():
             sampler = StatevectorSampler()
             adaptive = CELAdaptiveHGLE(
-                sampler, ansatz, cost_op,
+                sampler,
+                ansatz,
+                cost_op,
                 config=AdaptiveConfig(n_pilot_samples=64),
                 cel_config=retune_cfg.cel_config,
             )

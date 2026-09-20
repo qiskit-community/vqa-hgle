@@ -230,11 +230,15 @@ class TestPartialAxisRefresh:
         x0 = np.random.default_rng(0).uniform(-np.pi, np.pi, n)
 
         full = QFITrustRegion(
-            energy, n_params=n, ansatz=ansatz,
+            energy,
+            n_params=n,
+            ansatz=ansatz,
             config=QFIConfig(max_iterations=40, qfi_method="manual_overlap"),
         ).minimize(x0.copy())
         partial = QFITrustRegion(
-            energy, n_params=n, ansatz=ansatz,
+            energy,
+            n_params=n,
+            ansatz=ansatz,
             config=QFIConfig(max_iterations=40, qfi_method="manual_overlap", axes_per_iteration=2),
         ).minimize(x0.copy())
 
@@ -653,9 +657,7 @@ class TestQAOAAxisModelMismatch:
 
         return ansatz, energy
 
-    def test_symmetric_probe_is_exactly_degenerate_on_every_qaoa_axis(
-        self, qaoa_ansatz_and_energy
-    ):
+    def test_symmetric_probe_is_exactly_degenerate_on_every_qaoa_axis(self, qaoa_ansatz_and_energy):
         """The +shift/-shift probe values are bitwise identical for every
         QAOA parameter, at any point -- not merely close due to a small
         true gradient. This is the root cause the model-mismatch check
@@ -703,9 +705,7 @@ class TestQAOAAxisModelMismatch:
         rng = np.random.default_rng(0)
         x0 = rng.uniform(-np.pi, np.pi, n)
 
-        config = QFIConfig(
-            max_iterations=10, qfi_method="manual_overlap", check_axis_model=True
-        )
+        config = QFIConfig(max_iterations=10, qfi_method="manual_overlap", check_axis_model=True)
         opt = QFITrustRegion(energy, n_params=n, config=config, ansatz=ansatz)
 
         with pytest.raises(AxisModelMismatchError, match="does not fit the objective"):
@@ -725,9 +725,7 @@ class TestQAOAAxisModelMismatch:
             job = estimator.run([(simple_ansatz, hamiltonian_ops, list(x))])
             return float(job.result()[0].data.evs)
 
-        config = QFIConfig(
-            qfi_method="manual_overlap", max_iterations=5, check_axis_model=True
-        )
+        config = QFIConfig(qfi_method="manual_overlap", max_iterations=5, check_axis_model=True)
         opt = QFITrustRegion(objective, n_params=2, config=config, ansatz=simple_ansatz)
         x0 = np.array([np.pi / 2, np.pi / 4])
 

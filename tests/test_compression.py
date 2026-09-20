@@ -293,9 +293,7 @@ class TestHGLEEnergyEstimate:
         weights = np.ones(50) / 50
         coefficients = np.random.randn(10)
 
-        _, leverage, _ = hgle_energy_estimate(
-            A, energies, weights, coefficients, rank=5, seed=42
-        )
+        _, leverage, _ = hgle_energy_estimate(A, energies, weights, coefficients, rank=5, seed=42)
 
         assert np.all(leverage >= 0)
 
@@ -307,9 +305,7 @@ class TestHGLEEnergyEstimate:
         weights = np.ones(100) / 100
         coefficients = np.random.randn(10)
 
-        _, _, basis = hgle_energy_estimate(
-            A, energies, weights, coefficients, rank=5, seed=42
-        )
+        _, _, basis = hgle_energy_estimate(A, energies, weights, coefficients, rank=5, seed=42)
 
         gram = basis.T @ basis
         assert np.allclose(gram, np.eye(gram.shape[0]), atol=1e-10)

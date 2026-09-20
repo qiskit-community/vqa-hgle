@@ -80,6 +80,7 @@ def simple_maxcut_problem():
     """3-qubit MaxCut problem with triangle graph."""
     ...
 
+
 @pytest.fixture
 def statevector_sampler():
     """StatevectorSampler for exact simulation."""

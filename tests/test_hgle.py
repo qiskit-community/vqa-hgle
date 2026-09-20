@@ -138,7 +138,11 @@ class TestHGLE:
 
         tr_config = TrustRegionConfig(max_iterations=3)
         hgle = HGLE(
-            sampler, ansatz, optimizer="trust-region", hgle_config=config, trust_region_config=tr_config
+            sampler,
+            ansatz,
+            optimizer="trust-region",
+            hgle_config=config,
+            trust_region_config=tr_config,
         )
         result = hgle.compute_minimum_eigenvalue(cost_op)
 

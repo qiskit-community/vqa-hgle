@@ -40,9 +40,9 @@ class TestMaxCutSystem:
 
         features = system.feature_map("010")
 
-        assert features[1] == 1.0   # s_0: bit=0 -> spin=+1
+        assert features[1] == 1.0  # s_0: bit=0 -> spin=+1
         assert features[2] == -1.0  # s_1: bit=1 -> spin=-1
-        assert features[3] == 1.0   # s_2: bit=0 -> spin=+1
+        assert features[3] == 1.0  # s_2: bit=0 -> spin=+1
         assert features[4] == -1.0  # s_0*s_1 = +1 * -1 = -1
 
     def test_coefficient_vector(self):
@@ -55,8 +55,8 @@ class TestMaxCutSystem:
         assert len(coeffs) == 6  # 1 + 3 + 2
         assert coeffs[0] == -1.5  # -0.5 * (2.0 + 1.0)
         assert np.all(coeffs[1:4] == 0)  # no local fields
-        assert coeffs[4] == 1.0   # 0.5 * 2.0
-        assert coeffs[5] == 0.5   # 0.5 * 1.0
+        assert coeffs[4] == 1.0  # 0.5 * 2.0
+        assert coeffs[5] == 0.5  # 0.5 * 1.0
 
     def test_energy_computation(self):
         """Test energy matches cut value (negated)."""

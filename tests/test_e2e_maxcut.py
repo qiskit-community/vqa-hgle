@@ -18,9 +18,11 @@ from .conftest import decompose_qaoa_circuit, get_fast_sampler
 
 GraphEdge = tuple[int, int] | tuple[int, int, float | int]
 
-def brute_force_maxcut(edges: list[GraphEdge],
-                       n_qubits: int,
-                       ) -> tuple[float, str|None]:
+
+def brute_force_maxcut(
+    edges: list[GraphEdge],
+    n_qubits: int,
+) -> tuple[float, str | None]:
     """Find optimal MaxCut solution by brute force enumeration.
 
     Args:
@@ -64,8 +66,7 @@ class TestMaxCutE2E:
         edges = [(0, 1), (1, 2), (0, 2)]
         n_qubits = 3
 
-        optimal_cut, optimal_bitstring = brute_force_maxcut(edges,
-                                                            n_qubits)
+        optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
         assert optimal_cut == 2.0
 
         cost_op = maxcut_operator(edges)
@@ -73,6 +74,7 @@ class TestMaxCutE2E:
         # Note: For small systems (<=6 qubits), StatevectorSampler is acceptable.
         # For larger systems, use AerSampler with decomposed circuits.
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -109,6 +111,7 @@ class TestMaxCutE2E:
         ansatz = QAOAAnsatz(cost_op, reps=2)
         # Note: StatevectorSampler is acceptable for small systems (<=6 qubits)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -151,6 +154,7 @@ class TestMaxCutE2E:
         ansatz = QAOAAnsatz(cost_op, reps=2)
         # Note: StatevectorSampler is acceptable for small systems (<=6 qubits)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
@@ -171,10 +175,7 @@ class TestMaxCutE2E:
         for better performance. StatevectorSampler uses scipy matrix exponentials
         which are extremely slow for QAOA circuits.
         """
-        edges = [
-            (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0),
-            (0, 3), (1, 4), (2, 5)
-        ]
+        edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 3), (1, 4), (2, 5)]
         n_qubits = 6
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
@@ -186,6 +187,7 @@ class TestMaxCutE2E:
         ansatz = QAOAAnsatz(cost_op, reps=2)
         # Note: StatevectorSampler is acceptable for small systems (<=6 qubits)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLE(sampler, ansatz, optimizer="adaptive")
@@ -219,6 +221,7 @@ class TestMaxCutE2E:
         cost_op = maxcut_operator(edges)
         ansatz = QAOAAnsatz(cost_op, reps=2)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -244,6 +247,7 @@ class TestMaxCutE2E:
         cost_op = maxcut_operator(edges)
         ansatz = QAOAAnsatz(cost_op, reps=3)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLE(sampler, ansatz, optimizer="adaptive")
@@ -256,7 +260,7 @@ class TestMaxCutE2E:
 
         cut_value = 0.0
         for i, j in edges:
-            if best_bitstring[-(i+1)] != best_bitstring[-(j+1)]:
+            if best_bitstring[-(i + 1)] != best_bitstring[-(j + 1)]:
                 cut_value += 1.0
 
         approx_ratio = cut_value / optimal_cut
@@ -280,6 +284,7 @@ class TestHGLEDiagnosticsE2E:
         cost_op = maxcut_operator(edges)
         ansatz = QAOAAnsatz(cost_op, reps=1)
         from qiskit.primitives import StatevectorSampler
+
         sampler = StatevectorSampler()
 
         hgle = HGLESampler(
@@ -367,8 +372,7 @@ class TestLargeGraphs:
         best_bitstring = max(probs, key=probs.get)
 
         cut_value = sum(
-            1.0 for i, j in edges
-            if best_bitstring[-(i+1)] != best_bitstring[-(j+1)]
+            1.0 for i, j in edges if best_bitstring[-(i + 1)] != best_bitstring[-(j + 1)]
         )
         approx_ratio = cut_value / optimal_cut
         print(f"Found cut: {cut_value}, Approximation ratio: {approx_ratio:.3f}")
@@ -397,6 +401,7 @@ class TestLargeGraphs:
 
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
         from scipy.optimize import minimize
+
         result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 200})
 
         print(f"Selected regime: {adaptive.selected_regime}")
@@ -509,7 +514,9 @@ class TestComparisonWithVanillaQAOA:
         x0 = np.random.uniform(0, np.pi, ansatz.num_parameters)
 
         hgle_result = minimize(hgle, x0.copy(), method="COBYLA", options={"maxiter": 100})
-        vanilla_result = minimize(vanilla_objective, x0.copy(), method="COBYLA", options={"maxiter": 100})
+        vanilla_result = minimize(
+            vanilla_objective, x0.copy(), method="COBYLA", options={"maxiter": 100}
+        )
 
         print("\n=== HGLE vs Vanilla QAOA ===")
         print(f"Optimal cut: {optimal_cut}")

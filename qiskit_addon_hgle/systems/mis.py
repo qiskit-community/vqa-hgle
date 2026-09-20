@@ -120,10 +120,7 @@ class MISSystem(SystemDefinition):
         """
         p = self._penalty
 
-        local_coeffs = np.array([
-            0.5 - 0.25 * p * self._degree[v]
-            for v in range(self._n_qubits)
-        ])
+        local_coeffs = np.array([0.5 - 0.25 * p * self._degree[v] for v in range(self._n_qubits)])
         coupling_coeffs = np.array([0.25 * p for _ in self._edges])
 
         return np.concatenate([[0.0], local_coeffs, coupling_coeffs])

@@ -134,9 +134,7 @@ class AdaptiveHGLE:
             n_samples=self._config.n_pilot_samples,
             track_diagnostics=True,
         )
-        pilot_sampler = HGLESampler(
-            self._sampler, self._ansatz, self._cost_operator, pilot_config
-        )
+        pilot_sampler = HGLESampler(self._sampler, self._ansatz, self._cost_operator, pilot_config)
 
         pilot_result = pilot_sampler.evaluate(params)
         self._pilot_diagnostics = pilot_result.diagnostics
@@ -347,8 +345,7 @@ class AdaptiveHGLE:
                 grad[i] = (f_plus - f0) / epsilon
         else:
             raise ValueError(
-                f"Unknown gradient method: {method}. "
-                "Use 'param-shift', 'central', or 'forward'."
+                f"Unknown gradient method: {method}. Use 'param-shift', 'central', or 'forward'."
             )
 
         return grad

@@ -261,14 +261,10 @@ class HGLE:
             optimal_point = result.x
             optimal_value = result.fun
         elif isinstance(self._optimizer, str) and self._optimizer in SUPPORTED_SCIPY_OPTIMIZERS:
-            optimal_point, optimal_value = self._run_scipy_optimizer(
-                objective, x0, self._optimizer
-            )
+            optimal_point, optimal_value = self._run_scipy_optimizer(objective, x0, self._optimizer)
         else:
             # Default fallback to COBYLA
-            optimal_point, optimal_value = self._run_scipy_optimizer(
-                objective, x0, "COBYLA"
-            )
+            optimal_point, optimal_value = self._run_scipy_optimizer(objective, x0, "COBYLA")
 
         diagnostics = None
         selected_regime = None
@@ -362,6 +358,7 @@ class HGLE:
                 minimize_kwargs["bounds"] = self._bounds
             else:
                 import warnings
+
                 warnings.warn(
                     f"Bounds are not supported by {method} optimizer and will be ignored.",
                     UserWarning,

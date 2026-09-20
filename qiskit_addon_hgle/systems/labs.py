@@ -134,9 +134,7 @@ class LABSSystem(SystemDefinition):
             Feature vector of length n_features.
         """
         if len(bitstring) != self._n:
-            raise ValueError(
-                f"Bitstring length {len(bitstring)} does not match n={self._n}"
-            )
+            raise ValueError(f"Bitstring length {len(bitstring)} does not match n={self._n}")
 
         # Qiskit bitstrings are reversed: bitstring[0] is qubit (n-1), not qubit 0
         # Reverse to get spins[i] = spin of qubit i
@@ -196,7 +194,4 @@ class LABSSystem(SystemDefinition):
 
     def __repr__(self) -> str:
         counts = self.get_interaction_counts()
-        return (
-            f"LABSSystem(n={self._n}, features={self.n_features}, "
-            f"interactions={counts})"
-        )
+        return f"LABSSystem(n={self._n}, features={self.n_features}, interactions={counts})"

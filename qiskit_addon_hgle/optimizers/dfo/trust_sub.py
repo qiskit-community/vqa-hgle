@@ -23,7 +23,6 @@ License: BSD-3-Clause
 Copyright (c) 2016, The Climate Corporation
 """
 
-
 import numpy as np
 from scipy import linalg as LA
 from scipy.sparse import csr_matrix
@@ -158,9 +157,7 @@ def rfzero(x, itbnd, eigval, alpha, delta, tol):
                 q = -q
             else:
                 p = -p
-            if (2.0 * p < 3.0 * m * q - abs(rel_tol * q)) and (
-                p < abs(0.5 * e * q)
-            ):
+            if (2.0 * p < 3.0 * m * q - abs(rel_tol * q)) and (p < abs(0.5 * e * q)):
                 e = d
                 d = p / q
             else:
@@ -282,9 +279,7 @@ def trust_sub(g, H, delta):
     if key == 0:
         laminit_arr = np.array([[laminit]])
         if _secular_eqn(laminit_arr, eigval, alpha, delta) > 0:
-            b, _c, _count = rfzero(
-                laminit, itbnd, eigval, alpha, delta, tol
-            )
+            b, _c, _count = rfzero(laminit, itbnd, eigval, alpha, delta, tol)
 
             if abs(_secular_eqn(np.array([[b]]), eigval, alpha, delta)) <= tol_seqeq:
                 lambda_0 = b
@@ -305,9 +300,7 @@ def trust_sub(g, H, delta):
         lam = lambda_0 * np.ones((n, 1))
 
         if key > 2:
-            eps_threshold = 10 * np.finfo(float).eps * np.maximum(
-                np.abs(eigval), np.ones((n, 1))
-            )
+            eps_threshold = 10 * np.finfo(float).eps * np.maximum(np.abs(eigval), np.ones((n, 1)))
             arg = np.abs(eigval + lam) < eps_threshold
             alpha[arg] = 0.0
 
@@ -318,9 +311,7 @@ def trust_sub(g, H, delta):
             s = s + beta * sig * V[:, jmin].reshape(n, 1)
 
         if key > 2 and nrms > b_factor * delta:
-            b, _c, _count = rfzero(
-                laminit, itbnd, eigval, alpha, delta, tol
-            )
+            b, _c, _count = rfzero(laminit, itbnd, eigval, alpha, delta, tol)
             lambda_0 = b
             lam = lambda_0 * np.ones((n, 1))
             coeff, s, nrms, _w = _compute_step(alpha, eigval, coeff, V, lam)

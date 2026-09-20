@@ -840,10 +840,7 @@ class TestAdaptiveVsStandardHGLE:
         )
 
         # Standard HGLESampler
-        standard = HGLESampler(
-            sampler, ansatz, cost_op,
-            config=HGLEConfig(n_samples=1024, rank=8)
-        )
+        standard = HGLESampler(sampler, ansatz, cost_op, config=HGLEConfig(n_samples=1024, rank=8))
         initial_energy_standard = standard(x0.copy())
         result_standard = minimize(
             standard, x0.copy(), method="COBYLA", options={"maxiter": maxiter}

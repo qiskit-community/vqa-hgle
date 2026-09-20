@@ -118,11 +118,13 @@ class MaxCutSystem(SystemDefinition):
         total_weight = sum(w for _, _, w in self._edges)
         coupling = np.array([0.5 * w for _, _, w in self._edges])
 
-        return np.concatenate([
-            [-0.5 * total_weight],
-            np.zeros(self._n_qubits),
-            coupling,
-        ])
+        return np.concatenate(
+            [
+                [-0.5 * total_weight],
+                np.zeros(self._n_qubits),
+                coupling,
+            ]
+        )
 
     def get_hamiltonian(self) -> SparsePauliOp:
         return self._hamiltonian

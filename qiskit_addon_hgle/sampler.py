@@ -168,7 +168,9 @@ class HGLESampler:
             np.sum(
                 [
                     np.real(coeff)
-                    for pauli, coeff in zip(cost_operator.paulis, cost_operator.coeffs, strict=False)
+                    for pauli, coeff in zip(
+                        cost_operator.paulis, cost_operator.coeffs, strict=False
+                    )
                     if str(pauli).count("Z") == 0
                     and "X" not in str(pauli)
                     and "Y" not in str(pauli)
@@ -190,11 +192,7 @@ class HGLESampler:
                 cost_operator, max_locality=4
             )
             # Build edges list for compatibility (2-body interactions only)
-            self._edges = [
-                (inter[0], inter[1])
-                for inter in self._interactions
-                if len(inter) == 2
-            ]
+            self._edges = [(inter[0], inter[1]) for inter in self._interactions if len(inter) == 2]
             self._is_higher_order = True
 
         # Fully decompose before storing: an unbound QAOAAnsatz (and similar
@@ -259,9 +257,7 @@ class HGLESampler:
                 counts, self._interactions, self._coefficients
             )
         else:
-            A, energies = build_ising_features(
-                counts, self._edges, self._coefficients
-            )
+            A, energies = build_ising_features(counts, self._edges, self._coefficients)
 
         counts_array = np.array(list(counts.values()))
 
@@ -327,9 +323,7 @@ class HGLESampler:
     @property
     def raw_energy_history(self) -> list[float]:
         """Uncompressed sample-mean energy from each evaluation."""
-        return [
-            e.raw_mean_energy for e in self._history if e.raw_mean_energy is not None
-        ]
+        return [e.raw_mean_energy for e in self._history if e.raw_mean_energy is not None]
 
     def reset(self) -> None:
         """Reset evaluation counter and history."""
@@ -423,13 +417,10 @@ class HGLESampler:
             return self._gradient_finite_diff(params, epsilon, central=False)
         else:
             raise ValueError(
-                f"Unknown gradient method: {method}. "
-                "Use 'param-shift', 'central', or 'forward'."
+                f"Unknown gradient method: {method}. Use 'param-shift', 'central', or 'forward'."
             )
 
-    def _gradient_param_shift_batched(
-        self, params: NDArray[np.float64]
-    ) -> NDArray[np.float64]:
+    def _gradient_param_shift_batched(self, params: NDArray[np.float64]) -> NDArray[np.float64]:
         """Compute gradient using parameter-shift rule with batched execution.
 
         Uses the parameter-shift rule: ∂E/∂θ_i = [E(θ_i + π/2) - E(θ_i - π/2)] / 2
@@ -472,9 +463,7 @@ class HGLESampler:
                     counts, self._interactions, self._coefficients
                 )
             else:
-                A, sample_energies = build_ising_features(
-                    counts, self._edges, self._coefficients
-                )
+                A, sample_energies = build_ising_features(counts, self._edges, self._coefficients)
 
             compression = self._strategy.compress(
                 A,

@@ -316,7 +316,8 @@ class TestDFODimensionWarning:
 
             # Should have no warnings
             dfo_warnings = [
-                warning for warning in w
+                warning
+                for warning in w
                 if "DFO is designed for low-dimensional" in str(warning.message)
             ]
             assert len(dfo_warnings) == 0
@@ -336,7 +337,8 @@ class TestDFODimensionWarning:
             DFOTrustRegion(quadratic, n_params=HIGH_DIM_THRESHOLD)
 
             dfo_warnings = [
-                warning for warning in w
+                warning
+                for warning in w
                 if "DFO is designed for low-dimensional" in str(warning.message)
             ]
             assert len(dfo_warnings) == 0
@@ -347,7 +349,8 @@ class TestDFODimensionWarning:
             DFOTrustRegion(quadratic, n_params=HIGH_DIM_THRESHOLD + 1)
 
             dfo_warnings = [
-                warning for warning in w
+                warning
+                for warning in w
                 if "DFO is designed for low-dimensional" in str(warning.message)
             ]
             assert len(dfo_warnings) == 1

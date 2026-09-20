@@ -49,9 +49,7 @@ class CachedCompression:
     max_cache_size: int = 5
     _cache: list[dict[str, Any]] = field(default_factory=list, repr=False)
 
-    def _find_cached_svd(
-        self, A: NDArray[np.float64]
-    ) -> tuple[NDArray, NDArray, NDArray] | None:
+    def _find_cached_svd(self, A: NDArray[np.float64]) -> tuple[NDArray, NDArray, NDArray] | None:
         """Find a cached SVD that's similar enough to reuse."""
         A_norm = np.linalg.norm(A, "fro")
         if A_norm < 1e-10:

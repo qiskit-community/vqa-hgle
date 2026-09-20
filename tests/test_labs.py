@@ -159,12 +159,7 @@ class TestLABSUtilities:
         assert all(v >= 0 for v in counts.values())
         assert counts["4-body"] > 0, "n=6 should have some 4-body interactions"
 
-        total_pairs = sum(
-            1
-            for k in range(1, n)
-            for i in range(n - k)
-            for j in range(i + 1, n - k)
-        )
+        total_pairs = sum(1 for k in range(1, n) for i in range(n - k) for j in range(i + 1, n - k))
         assert sum(counts.values()) == total_pairs
 
     def test_brute_force_small(self):

@@ -8,9 +8,11 @@ from qiskit.quantum_info import SparsePauliOp
 # Use AerSampler for fast simulation (80,000x faster than StatevectorSampler for QAOA)
 try:
     from qiskit_aer.primitives import SamplerV2 as AerSampler
+
     HAS_AER = True
 except ImportError:
     from qiskit.primitives import StatevectorSampler
+
     HAS_AER = False
 
 
@@ -41,22 +43,26 @@ def rng():
 @pytest.fixture
 def triangle_cost_op():
     """Create a MaxCut cost operator for a triangle graph."""
-    return SparsePauliOp.from_list([
-        ("ZZI", 0.5),
-        ("ZIZ", 0.5),
-        ("IZZ", 0.5),
-        ("III", -1.5),  # Offset
-    ])
+    return SparsePauliOp.from_list(
+        [
+            ("ZZI", 0.5),
+            ("ZIZ", 0.5),
+            ("IZZ", 0.5),
+            ("III", -1.5),  # Offset
+        ]
+    )
 
 
 @pytest.fixture
 def line_cost_op():
     """Create a MaxCut cost operator for a line graph (3 nodes)."""
-    return SparsePauliOp.from_list([
-        ("ZZI", 0.5),
-        ("IZZ", 0.5),
-        ("III", -1.0),
-    ])
+    return SparsePauliOp.from_list(
+        [
+            ("ZZI", 0.5),
+            ("IZZ", 0.5),
+            ("III", -1.0),
+        ]
+    )
 
 
 @pytest.fixture
@@ -69,6 +75,7 @@ def fast_sampler():
 def statevector_sampler():
     """Create a StatevectorSampler (legacy, slow for QAOA)."""
     from qiskit.primitives import StatevectorSampler
+
     return StatevectorSampler()
 
 

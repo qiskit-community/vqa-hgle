@@ -98,9 +98,7 @@ class _FakeTorch:
         svd_error: Exception | None = None,
     ):
         self.cuda = _FakeCuda(cuda_available)
-        self.backends = _FakeBackends(
-            _FakeMPS(mps_available, mps_built) if has_mps_attr else None
-        )
+        self.backends = _FakeBackends(_FakeMPS(mps_available, mps_built) if has_mps_attr else None)
         self.linalg = _FakeLinalg()
         self._svd_error = svd_error
         self._svd_call_count = 0

@@ -138,9 +138,7 @@ def _build_initial_sample(
 
     if sample_gen == "auto":
         # Generate 2n+1 points: center + coordinate directions
-        Y = np.tile(x_initial, (1, 2 * n)) + (
-            0.5 * delta * np.hstack((np.eye(n), -np.eye(n)))
-        )
+        Y = np.tile(x_initial, (1, 2 * n)) + (0.5 * delta * np.hstack((np.eye(n), -np.eye(n))))
         Y = np.hstack((x_initial, Y))
     else:
         raise ValueError("sample_gen must be 'auto'")
@@ -339,9 +337,7 @@ def dfo_tr(
             )
 
         if verbosity:
-            print(
-                f"| {iteration} | {success} | {f:.6f} | {delta:0.6f} | {rho:0.6f} | {nY} \n"
-            )
+            print(f"| {iteration} | {success} | {f:.6f} | {delta:0.6f} | {rho:0.6f} | {nY} \n")
             print(x.T, "\n")
 
         # Sort sample set by distance from current best

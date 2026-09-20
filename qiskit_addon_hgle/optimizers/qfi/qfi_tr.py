@@ -697,9 +697,7 @@ def qfi_tr(
 
     gp: GPSurrogate | None = None
     if p.gp_surrogate:
-        gp = GPSurrogate(
-            noise=p.gp_noise, min_points=p.gp_min_points, pool_budget=p.gp_pool_budget
-        )
+        gp = GPSurrogate(noise=p.gp_noise, min_points=p.gp_min_points, pool_budget=p.gp_pool_budget)
 
     def recorded_bb_func(point: NDArray[np.float64]) -> float:
         # Only ever called on the initial center, the upfront warm-start
@@ -734,9 +732,7 @@ def qfi_tr(
     n_axis_probe_reuses = 0
 
     partial_refresh = (
-        p.axes_per_iteration is not None
-        and not p.harmonic_aware
-        and 0 < p.axes_per_iteration < n
+        p.axes_per_iteration is not None and not p.harmonic_aware and 0 < p.axes_per_iteration < n
     )
     cursor = 0
     g_prev: NDArray[np.float64] | None = None
