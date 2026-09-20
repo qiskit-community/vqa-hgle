@@ -6,8 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Allow one concurrent deployment; cancel in-progress runs on the same ref.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  docs:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,8 +24,29 @@ jobs:
         run: python -m pip install --upgrade pip tox
       - name: Build documentation
         run: tox -e docs
-      - name: Upload built HTML docs
+      - name: Upload built HTML docs (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: html-docs
           path: docs/_build/html
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/_build/html
+
+  deploy:
+    # Publish to GitHub Pages only on pushes to main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

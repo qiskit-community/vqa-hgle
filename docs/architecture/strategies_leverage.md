@@ -102,9 +102,8 @@ hgle = HGLESampler(sampler, ansatz, cost_op)  # LeverageCompression is default
 - When κ_r < 0.5 is acceptable
 
 **Consider alternatives when:**
-- κ_r consistently high (>0.5) → Try [ParityBasis](./strategies_parity.md)
-- Need bias-free estimate → Try [Direct](./strategies_direct.md)
-- Problem-dependent tuning needed → Try [AdaptiveRank](./strategies_adaptive.md)
+- Need a bias-free estimate → Try [Direct](./strategies_direct.md)
+- Repeated compressions at the same rank → Try [Cached](./strategies_cached.md)
 
 ## Navigation
 

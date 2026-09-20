@@ -40,6 +40,6 @@ print(f"Energy: {result.eigenvalue:.4f}")
 ## Additional Resources
 
 - [Architecture Documentation](../architecture/README.md) - Detailed module-by-module code documentation
-- [Guides](../guides/) - Task-oriented how-to guides
-- [examples/](../../examples/) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
-- [README.md](../../README.md) - Project overview, installation, and quick start
+- [Development workflow](../guides/development_workflow.md) - Task-oriented contributor guide
+- [examples/](https://github.com/qiskit-community/qiskit-addon-hgle/tree/main/examples) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
+- [README.md](https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/README.md) - Project overview, installation, and quick start

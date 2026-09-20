@@ -31,6 +31,8 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
     "sphinx.ext.doctest",
+    "sphinx_copybutton",
+    "myst_parser",
     "qiskit_sphinx_theme",
 ]
 
@@ -38,7 +40,30 @@ html_theme = "qiskit-ecosystem"
 
 templates_path = ["_templates"]
 html_static_path = ["_static"]
-exclude_patterns = ["_build", "**.ipynb_checkpoints"]
+exclude_patterns = [
+    "_build",
+    "**.ipynb_checkpoints",
+    # Directory-listing hub that duplicates the Tutorials toctree caption;
+    # its two child pages are linked directly from the sidebar.
+    "tutorials/README.md",
+]
+
+# -- MyST (Markdown) ---------------------------------------------------------
+# The architecture / guides / tutorials pages are authored as Markdown; MyST
+# renders them in-site rather than linking out to GitHub.
+source_suffix = {
+    ".rst": "restructuredtext",
+    ".md": "markdown",
+}
+myst_enable_extensions = [
+    "dollarmath",  # $...$ / $$...$$ math, used throughout the architecture notes
+    "colon_fence",  # ::: fenced admonitions
+    "deflist",
+]
+myst_heading_anchors = 3
+# Markdown docs cross-link each other with relative .md paths (they double as
+# GitHub-readable pages); let MyST resolve those to the built HTML pages.
+
 
 # -- Napoleon (Google-style docstrings) -------------------------------------
 napoleon_google_docstring = True

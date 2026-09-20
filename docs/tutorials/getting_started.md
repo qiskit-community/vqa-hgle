@@ -139,7 +139,7 @@ print(f"Optimal parameters: {result.x}")
 
 For a simpler experience, use the `HGLE` class:
 
-#### With StatevectorSampler (small systems)
+### With StatevectorSampler (small systems)
 
 ```python
 from qiskit.primitives import StatevectorSampler
@@ -155,7 +155,7 @@ print(f"Energy: {result.eigenvalue:.4f}")
 print(f"Optimal parameters: {result.optimal_point}")
 ```
 
-#### With AerSampler (larger systems)
+### With AerSampler (larger systems)
 
 ```python
 from qiskit import transpile
@@ -204,4 +204,4 @@ print(f"Bottleneck: {diag.bottleneck}")
 ## Next Steps
 
 - [Trust-Region Optimization](trust_region.md) - Using HGLE with trust-region optimizers (HGLETrustRegion, DFOTrustRegion, QFITrustRegion)
-- [examples/](../../examples/) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion
+- [examples/](https://github.com/qiskit-community/qiskit-addon-hgle/tree/main/examples) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion

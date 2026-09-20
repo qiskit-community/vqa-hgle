@@ -21,15 +21,22 @@ trust-region optimizers, including a Quantum-Fisher-Information-shaped trust reg
    :hidden:
    :caption: Tutorials
 
-   Getting started <https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/docs/tutorials/getting_started.md>
-   Trust-region optimization <https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/docs/tutorials/trust_region.md>
+   Getting started <tutorials/getting_started>
+   Trust-region optimization <tutorials/trust_region>
 
 .. toctree::
    :hidden:
    :caption: Explanations
 
-   Architecture overview <https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/docs/architecture/README.md>
-   Development workflow <https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/docs/guides/development_workflow.md>
+   Architecture overview <architecture/README>
+   Development workflow <guides/development_workflow>
+
+.. toctree::
+   :hidden:
+   :caption: Architecture reference
+   :glob:
+
+   architecture/*
 
 .. toctree::
    :hidden:
