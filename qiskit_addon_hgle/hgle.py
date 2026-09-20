@@ -13,9 +13,9 @@
 """HGLE algorithm implementing MinimumEigensolver interface."""
 
 import time
-from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import Callable, Any
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -29,7 +29,6 @@ from .diagnostics import HESDiagnostics
 from .qfi_trust_region import QFIConfig, QFITrustRegion
 from .sampler import HGLEConfig, HGLESampler
 from .trust_region import HGLETrustRegion, TrustRegionConfig
-
 
 # Scipy optimizers that are gradient-free (work well with HGLE)
 GRADIENT_FREE_OPTIMIZERS = {"COBYLA", "Nelder-Mead", "Powell"}

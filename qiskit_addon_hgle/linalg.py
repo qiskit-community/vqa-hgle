@@ -43,7 +43,7 @@ except ImportError:
     _HAS_SCIPY = False
 
 
-def _select_torch_device() -> "torch.device":
+def _select_torch_device() -> torch.device:
     """Select the best available torch device.
 
     Returns:

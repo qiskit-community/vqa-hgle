@@ -1,8 +1,6 @@
 """Tests for utility functions."""
 
-import numpy as np
 import pytest
-from qiskit.quantum_info import SparsePauliOp
 
 from qiskit_addon_hgle.utils.graphs import graph_to_ising_operator, maxcut_operator
 

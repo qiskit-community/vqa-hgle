@@ -1,10 +1,11 @@
 """End-to-end tests for QAOA with HGLE on MaxCut problems."""
 
+from typing import Union
+
 import numpy as np
 import pytest
-from typing import List, Union, Tuple
 from qiskit.circuit.library import QAOAAnsatz
-from qiskit.quantum_info import SparsePauliOp, Statevector
+from qiskit.quantum_info import Statevector
 from scipy.optimize import minimize
 
 from qiskit_addon_hgle import (
@@ -12,14 +13,14 @@ from qiskit_addon_hgle import (
     AdaptiveHGLE,
     HGLEConfig,
     HGLESampler,
-    compute_hes,
 )
 from qiskit_addon_hgle.utils import maxcut_operator
-from .conftest import get_fast_sampler, decompose_qaoa_circuit
 
-GraphEdge = Union[Tuple[int, int], Tuple[int, int, float|int]]
+from .conftest import decompose_qaoa_circuit, get_fast_sampler
 
-def brute_force_maxcut(edges: List[GraphEdge], 
+GraphEdge = Union[tuple[int, int], tuple[int, int, float|int]]
+
+def brute_force_maxcut(edges: list[GraphEdge],
                        n_qubits: int,
                        ) -> tuple[float, str|None]:
     """Find optimal MaxCut solution by brute force enumeration.
@@ -65,7 +66,7 @@ class TestMaxCutE2E:
         edges = [(0, 1), (1, 2), (0, 2)]
         n_qubits = 3
 
-        optimal_cut, optimal_bitstring = brute_force_maxcut(edges, 
+        optimal_cut, optimal_bitstring = brute_force_maxcut(edges,
                                                             n_qubits)
         assert optimal_cut == 2.0
 
@@ -86,7 +87,7 @@ class TestMaxCutE2E:
         x0 = np.array([0.5, 0.3])
         result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
 
-        print(f"\n=== Triangle Graph (3 nodes) ===")
+        print("\n=== Triangle Graph (3 nodes) ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Optimal bitstring: {optimal_bitstring}")
         print(f"HGLE final energy: {result.fun:.4f}")
@@ -102,7 +103,7 @@ class TestMaxCutE2E:
         n_qubits = 4
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== 4-Node Graph ===")
+        print("\n=== 4-Node Graph ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Optimal bitstring: {optimal_bitstring}")
 
@@ -143,7 +144,7 @@ class TestMaxCutE2E:
             edges = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 4)]
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== 5-Node Random Graph ===")
+        print("\n=== 5-Node Random Graph ===")
         print(f"Edges: {edges}")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Optimal bitstring: {optimal_bitstring}")
@@ -179,7 +180,7 @@ class TestMaxCutE2E:
         n_qubits = 6
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== 6-Node Graph (Hexagon + diagonals) ===")
+        print("\n=== 6-Node Graph (Hexagon + diagonals) ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Optimal bitstring: {optimal_bitstring}")
 
@@ -212,7 +213,7 @@ class TestMaxCutE2E:
         n_qubits = 4
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== Weighted 4-Node Graph ===")
+        print("\n=== Weighted 4-Node Graph ===")
         print(f"Edges with weights: {edges}")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Optimal bitstring: {optimal_bitstring}")
@@ -264,7 +265,7 @@ class TestMaxCutE2E:
 
         approx_ratio = cut_value / optimal_cut
 
-        print(f"\n=== Approximation Ratio Test ===")
+        print("\n=== Approximation Ratio Test ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Found cut: {cut_value}")
         print(f"Approximation ratio: {approx_ratio:.3f}")
@@ -297,7 +298,7 @@ class TestHGLEDiagnosticsE2E:
         result = hgle.evaluate(params)
 
         diag = result.diagnostics
-        print(f"\n=== HES Diagnostics ===")
+        print("\n=== HES Diagnostics ===")
         print(f"EDS (Energy Discriminability): {diag.eds:.3f}")
         print(f"SCS (Spectral Compressibility): {diag.scs:.3f}")
         print(f"WCS (Weight Concentration): {diag.wcs:.3f}")
@@ -340,7 +341,7 @@ class TestLargeGraphs:
         n_qubits = 12
         edges = self.generate_er_graph(n_qubits, edge_prob=0.3, seed=42)
 
-        print(f"\n=== 12-Node ER Graph (p=0.3, sparse) ===")
+        print("\n=== 12-Node ER Graph (p=0.3, sparse) ===")
         print(f"Number of edges: {len(edges)}")
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
@@ -385,7 +386,7 @@ class TestLargeGraphs:
         n_qubits = 12
         edges = self.generate_er_graph(n_qubits, edge_prob=0.5, seed=123)
 
-        print(f"\n=== 12-Node ER Graph (p=0.5, dense) ===")
+        print("\n=== 12-Node ER Graph (p=0.5, dense) ===")
         print(f"Number of edges: {len(edges)}")
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
@@ -420,7 +421,7 @@ class TestLargeGraphs:
         if len(edges) < n_qubits - 1:
             edges = [(i, (i + 1) % n_qubits) for i in range(n_qubits)]
 
-        print(f"\n=== 12-Node ER Graph (p=0.2, very sparse) ===")
+        print("\n=== 12-Node ER Graph (p=0.2, very sparse) ===")
         print(f"Number of edges: {len(edges)}")
 
         optimal_cut, _ = brute_force_maxcut(edges, n_qubits)
@@ -462,7 +463,7 @@ class TestLargeGraphs:
                     weight = np.random.uniform(0.5, 2.0)
                     edges.append((i, j, round(weight, 2)))
 
-        print(f"\n=== 12-Node Weighted ER Graph ===")
+        print("\n=== 12-Node Weighted ER Graph ===")
         print(f"Number of edges: {len(edges)}")
 
         optimal_cut, optimal_bitstring = brute_force_maxcut(edges, n_qubits)
@@ -487,7 +488,7 @@ class TestComparisonWithVanillaQAOA:
 
     def test_hgle_vs_vanilla_qaoa(self):
         """Compare HGLE optimization with vanilla expectation value."""
-        from qiskit.primitives import StatevectorSampler, StatevectorEstimator
+        from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 
         edges = [(0, 1), (1, 2), (2, 3), (3, 0)]
         n_qubits = 4
@@ -515,7 +516,7 @@ class TestComparisonWithVanillaQAOA:
         hgle_result = minimize(hgle, x0.copy(), method="COBYLA", options={"maxiter": 100})
         vanilla_result = minimize(vanilla_objective, x0.copy(), method="COBYLA", options={"maxiter": 100})
 
-        print(f"\n=== HGLE vs Vanilla QAOA ===")
+        print("\n=== HGLE vs Vanilla QAOA ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"HGLE final energy: {hgle_result.fun:.4f} ({hgle.eval_count} evals)")
         print(f"Vanilla final energy: {vanilla_result.fun:.4f} ({vanilla_result.nfev} evals)")

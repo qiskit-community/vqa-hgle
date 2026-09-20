@@ -315,12 +315,12 @@ def get_optimization_status() -> dict[str, bool]:
 
 
 __all__ = [
-    "HAS_QOPT_BEST_PRACTICES",
     "HAS_ANNOTATED_ANSATZ",
+    "HAS_QOPT_BEST_PRACTICES",
     "HAS_TRANSPILATION_PASSES",
     "TranspilationConfig",
-    "create_qaoa_ansatz",
     "create_pass_manager",
-    "transpile_qaoa_circuit",
+    "create_qaoa_ansatz",
     "get_optimization_status",
+    "transpile_qaoa_circuit",
 ]

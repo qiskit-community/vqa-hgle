@@ -1,6 +1,5 @@
 """Tests for AdaptiveHGLE."""
 
-import warnings
 
 import numpy as np
 import pytest
@@ -540,7 +539,6 @@ class TestRunWithCelRetuning:
         """trigger_ratio=None should degenerate to exactly one chunk, no
         retunes -- run_with_cel_retuning must not chunk/restart on its own
         when CEL triggering is off."""
-        from qiskit_addon_hgle import QFIConfig, QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(cel_config=CELConfig(trigger_ratio=None))
@@ -558,7 +556,6 @@ class TestRunWithCelRetuning:
         retune, each chunk seeded from the previous chunk's optimal_params,
         and the loop should stop once max_retunes is hit (since a
         trivial trigger fires on essentially every chunk)."""
-        from qiskit_addon_hgle import QFIConfig, QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(
@@ -590,7 +587,6 @@ class TestRunWithCelRetuning:
     def test_max_retunes_cap_is_respected(self):
         """With a trigger that fires on essentially every chunk, the loop
         must stop at exactly max_retunes retunes, not run forever."""
-        from qiskit_addon_hgle import QFIConfig, QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(
@@ -616,7 +612,7 @@ class TestRunWithCelRetuning:
         """Each subsequent chunk should be seeded from the prior chunk's
         optimal_params, not restarted from the original x0 -- verified by
         monkeypatching QFITrustRegion.minimize to record its x0 argument."""
-        from qiskit_addon_hgle import QFIConfig, QFITrustRegion
+        from qiskit_addon_hgle import QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(
@@ -653,7 +649,6 @@ class TestRunWithCelRetuning:
     def test_fresh_adaptive_and_optimizer_per_chunk(self):
         """chunk_factory must be called once per chunk (fresh CELAdaptiveHGLE
         each time), not reused -- verified by counting factory calls."""
-        from qiskit_addon_hgle import QFIConfig, QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(

@@ -23,14 +23,14 @@ import numpy as np
 from numpy.typing import NDArray
 from qiskit.quantum_info import SparsePauliOp
 
-from .base import SystemDefinition
-from ..utils.labs import (
-    labs_hamiltonian,
-    labs_energy,
-    labs_merit_factor,
-    bitstring_to_sequence,
-)
 from ..features_higher_order import extract_higher_order_structure
+from ..utils.labs import (
+    bitstring_to_sequence,
+    labs_energy,
+    labs_hamiltonian,
+    labs_merit_factor,
+)
+from .base import SystemDefinition
 
 
 class LABSSystem(SystemDefinition):

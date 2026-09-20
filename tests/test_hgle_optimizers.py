@@ -9,9 +9,9 @@ from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
 from qiskit_addon_hgle.hgle import (
-    HGLE,
-    GRADIENT_FREE_OPTIMIZERS,
     GRADIENT_BASED_OPTIMIZERS,
+    GRADIENT_FREE_OPTIMIZERS,
+    HGLE,
     SUPPORTED_SCIPY_OPTIMIZERS,
 )
 
@@ -341,7 +341,7 @@ class TestGradientMethod:
 
     def test_hgle_sampler_gradient_exists(self, simple_setup):
         """Test that HGLESampler has gradient method."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -354,7 +354,7 @@ class TestGradientMethod:
 
     def test_gradient_shape(self, simple_setup):
         """Test that gradient returns correct shape."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -369,7 +369,7 @@ class TestGradientMethod:
 
     def test_gradient_methods_return_values(self, simple_setup):
         """Test that both gradient methods return finite values."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -391,7 +391,7 @@ class TestGradientMethod:
 
     def test_gradient_invalid_method(self, simple_setup):
         """Test that invalid gradient method raises error."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -405,7 +405,7 @@ class TestGradientMethod:
 
     def test_gradient_param_shift_default(self, simple_setup):
         """Test that param-shift is the default gradient method."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -422,7 +422,7 @@ class TestGradientMethod:
 
     def test_gradient_param_shift_batched(self, simple_setup):
         """Test batched parameter-shift gradient computation."""
-        from qiskit_addon_hgle import HGLESampler, HGLEConfig
+        from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(

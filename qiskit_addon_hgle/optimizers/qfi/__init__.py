@@ -32,15 +32,15 @@ from .qfi_tr import AxisModelMismatchError, QFIParams, QFIResult, qfi_tr, solve_
 
 __all__ = [
     "AxisModel",
+    "AxisModelMismatchError",
+    "GPSurrogate",
     "HarmonicAxisModel",
+    "QFIParams",
+    "QFIResult",
     "fit_axis_model",
     "fit_axis_model_adaptive",
     "fit_axis_model_harmonic",
-    "GPSurrogate",
-    "warm_start_points",
-    "AxisModelMismatchError",
-    "QFIParams",
-    "QFIResult",
     "qfi_tr",
     "solve_qfi_subproblem",
+    "warm_start_points",
 ]

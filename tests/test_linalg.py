@@ -5,11 +5,10 @@ import pytest
 
 import qiskit_addon_hgle.linalg as linalg_module
 from qiskit_addon_hgle.linalg import (
-    safe_svd,
+    _HAS_TORCH,
     get_svd_backend,
     is_gpu_available,
-    _HAS_TORCH,
-    _HAS_SCIPY,
+    safe_svd,
 )
 
 

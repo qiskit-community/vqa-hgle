@@ -244,9 +244,9 @@ class TestDFOWithHGLE:
     def hgle_objective(self):
         """Create a simple HGLE-based objective function."""
         pytest.importorskip("qiskit")
+        from qiskit.circuit.library import QAOAAnsatz
         from qiskit.primitives import StatevectorSampler
         from qiskit.quantum_info import SparsePauliOp
-        from qiskit.circuit.library import QAOAAnsatz
 
         from qiskit_addon_hgle import HGLEConfig, HGLESampler
 
@@ -324,6 +324,7 @@ class TestDFODimensionWarning:
     def test_warning_at_threshold_boundary(self):
         """Test warning behavior at the threshold boundary."""
         import warnings
+
         from qiskit_addon_hgle.dfo_trust_region import HIGH_DIM_THRESHOLD
 
         def quadratic(x):

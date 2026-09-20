@@ -18,7 +18,7 @@ except ImportError:
     pytest = None
 
 from qiskit.circuit import QuantumCircuit
-from qiskit.circuit.library import efficient_su2, real_amplitudes, n_local
+from qiskit.circuit.library import efficient_su2, n_local, real_amplitudes
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 from scipy.optimize import minimize
@@ -86,7 +86,7 @@ class TestEfficientSU2Ansatz:
         assert result.compression.kappa_r >= 0
         assert hgle.eval_count == 1
 
-        print(f"\n=== EfficientSU2 Ansatz ===")
+        print("\n=== EfficientSU2 Ansatz ===")
         print(f"Num parameters: {ansatz.num_parameters}")
         print(f"Energy: {result.energy:.4f}")
         print(f"κ_r: {result.compression.kappa_r:.4f}")
@@ -111,7 +111,7 @@ class TestEfficientSU2Ansatz:
 
         result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
 
-        print(f"\n=== EfficientSU2 Optimization ===")
+        print("\n=== EfficientSU2 Optimization ===")
         print(f"Initial energy: {hgle(x0):.4f}")
         print(f"Final energy: {result.fun:.4f}")
         print(f"Evaluations: {hgle.eval_count}")
@@ -153,7 +153,7 @@ class TestTwoLocalAnsatz:
         assert result.energy is not None
         assert result.compression.kappa_r >= 0
 
-        print(f"\n=== TwoLocal Ansatz ===")
+        print("\n=== TwoLocal Ansatz ===")
         print(f"Num parameters: {ansatz.num_parameters}")
         print(f"Energy: {result.energy:.4f}")
         print(f"κ_r: {result.compression.kappa_r:.4f}")
@@ -221,7 +221,7 @@ class TestRealAmplitudesAnsatz:
         assert result.energy is not None
         assert result.compression.kappa_r >= 0
 
-        print(f"\n=== RealAmplitudes Ansatz ===")
+        print("\n=== RealAmplitudes Ansatz ===")
         print(f"Num parameters: {ansatz.num_parameters}")
         print(f"Energy: {result.energy:.4f}")
         print(f"κ_r: {result.compression.kappa_r:.4f}")
@@ -247,7 +247,7 @@ class TestRealAmplitudesAnsatz:
 
         result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 50})
 
-        print(f"\n=== RealAmplitudes Optimization ===")
+        print("\n=== RealAmplitudes Optimization ===")
         print(f"Initial energy: {initial_energy:.4f}")
         print(f"Final energy: {result.fun:.4f}")
         print(f"Evaluations: {hgle.eval_count}")
@@ -271,7 +271,7 @@ class TestAdaptiveHGLEWithDifferentAnsatz:
 
         result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 30})
 
-        print(f"\n=== AdaptiveHGLE + EfficientSU2 ===")
+        print("\n=== AdaptiveHGLE + EfficientSU2 ===")
         print(f"Selected regime: {adaptive.selected_regime}")
         if adaptive.pilot_diagnostics:
             print(f"Pilot HES: {adaptive.pilot_diagnostics.hes:.3f}")
@@ -294,7 +294,7 @@ class TestAdaptiveHGLEWithDifferentAnsatz:
 
         result = minimize(adaptive, x0, method="COBYLA", options={"maxiter": 30})
 
-        print(f"\n=== AdaptiveHGLE + TwoLocal ===")
+        print("\n=== AdaptiveHGLE + TwoLocal ===")
         print(f"Selected regime: {adaptive.selected_regime}")
         print(f"Final energy: {result.fun:.4f}")
 
@@ -313,7 +313,7 @@ class TestHGLEClassWithDifferentAnsatz:
         hgle = HGLE(sampler, ansatz, optimizer="cobyla")
         result = hgle.compute_minimum_eigenvalue(cost_op)
 
-        print(f"\n=== HGLE Class + EfficientSU2 ===")
+        print("\n=== HGLE Class + EfficientSU2 ===")
         print(f"Eigenvalue: {result.eigenvalue:.4f}")
         print(f"Evaluations: {result.optimizer_evals}")
 
@@ -332,7 +332,7 @@ class TestHGLEClassWithDifferentAnsatz:
         hgle = HGLE(sampler, ansatz, optimizer="cobyla")
         result = hgle.compute_minimum_eigenvalue(cost_op)
 
-        print(f"\n=== HGLE Class + RealAmplitudes ===")
+        print("\n=== HGLE Class + RealAmplitudes ===")
         print(f"Eigenvalue: {result.eigenvalue:.4f}")
         print(f"Evaluations: {result.optimizer_evals}")
 
@@ -378,7 +378,7 @@ class TestCustomAnsatz:
 
         result = hgle.evaluate(x0)
 
-        print(f"\n=== Custom Ansatz ===")
+        print("\n=== Custom Ansatz ===")
         print(f"Num parameters: {len(params)}")
         print(f"Energy: {result.energy:.4f}")
         print(f"κ_r: {result.compression.kappa_r:.4f}")
@@ -420,7 +420,7 @@ class TestCustomAnsatz:
 
         result = hgle.evaluate(x0)
 
-        print(f"\n=== Ansatz with Initial State ===")
+        print("\n=== Ansatz with Initial State ===")
         print(f"Energy: {result.energy:.4f}")
 
         assert result.energy is not None
@@ -459,7 +459,7 @@ class TestMaxCutWithVQEAnsatz:
         n_qubits = 4
 
         optimal_cut, optimal_bs = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== MaxCut with EfficientSU2 ===")
+        print("\n=== MaxCut with EfficientSU2 ===")
         print(f"Graph: {n_qubits} nodes, {len(edges)} edges")
         print(f"Optimal cut: {optimal_cut}, bitstring: {optimal_bs}")
 
@@ -514,7 +514,7 @@ class TestMaxCutWithVQEAnsatz:
         n_qubits = 3
 
         optimal_cut, optimal_bs = brute_force_maxcut(edges, n_qubits)
-        print(f"\n=== MaxCut with RealAmplitudes ===")
+        print("\n=== MaxCut with RealAmplitudes ===")
         print(f"Graph: {n_qubits} nodes, {len(edges)} edges")
         print(f"Optimal cut: {optimal_cut}, bitstring: {optimal_bs}")
 
@@ -573,7 +573,7 @@ class TestEnergyConvergence:
         assert len(hgle.energy_history) == hgle.eval_count
         assert len(hgle.kappa_history) == hgle.eval_count
 
-        print(f"\n=== Energy History Test ===")
+        print("\n=== Energy History Test ===")
         print(f"Evaluations: {hgle.eval_count}")
         print(f"Energy history length: {len(hgle.energy_history)}")
         print(f"Initial energy: {hgle.energy_history[0]:.4f}")
@@ -605,7 +605,7 @@ class TestEnergyConvergence:
         # Find best energy in history
         best_energy = min(hgle.energy_history)
 
-        print(f"\n=== Energy Convergence Test ===")
+        print("\n=== Energy Convergence Test ===")
         print(f"Initial energy: {initial_energy:.4f}")
         print(f"Final energy: {final_energy:.4f}")
         print(f"Best energy: {best_energy:.4f}")
@@ -637,7 +637,7 @@ class TestEnergyConvergence:
         assert len(hgle.kappa_history) > 0
         assert all(0 <= k <= 1 for k in hgle.kappa_history), "kappa should be in [0, 1]"
 
-        print(f"\n=== Kappa History Test ===")
+        print("\n=== Kappa History Test ===")
         print(f"Kappa values: min={min(hgle.kappa_history):.4f}, max={max(hgle.kappa_history):.4f}")
         print(f"Mean kappa: {np.mean(hgle.kappa_history):.4f}")
 
@@ -664,13 +664,12 @@ class TestEnergyConvergence:
         assert len(hgle.hes_history) > 0, "HES history should be recorded"
         assert all(0 <= h <= 1 for h in hgle.hes_history), "HES should be in [0, 1]"
 
-        print(f"\n=== HES History Test ===")
+        print("\n=== HES History Test ===")
         print(f"HES values: min={min(hgle.hes_history):.3f}, max={max(hgle.hes_history):.3f}")
         print(f"Mean HES: {np.mean(hgle.hes_history):.3f}")
 
     def test_maxcut_convergence(self):
         """Test energy convergence for MaxCut problem."""
-        from qiskit.quantum_info import Statevector
 
         from qiskit_addon_hgle.utils import maxcut_operator
 
@@ -702,7 +701,7 @@ class TestEnergyConvergence:
         initial_energy = hgle.energy_history[0]
         best_energy = min(hgle.energy_history)
 
-        print(f"\n=== MaxCut Convergence ===")
+        print("\n=== MaxCut Convergence ===")
         print(f"Optimal cut: {optimal_cut}")
         print(f"Initial energy: {initial_energy:.4f}")
         print(f"Best energy: {best_energy:.4f}")
@@ -794,10 +793,10 @@ class TestAdaptiveVsStandardHGLE:
         # Now optimize
         result = minimize(adaptive, x0.copy(), method="COBYLA", options={"maxiter": maxiter})
 
-        print(f"\n=== AdaptiveHGLE Regime Selection Test ===")
+        print("\n=== AdaptiveHGLE Regime Selection Test ===")
         print(f"Problem: {n_qubits}-qubit Ising model")
         print(f"Ansatz: EfficientSU2 (reps=2, {ansatz.num_parameters} params)")
-        print(f"\nAdaptiveHGLE Results:")
+        print("\nAdaptiveHGLE Results:")
         print(f"  Selected regime: {adaptive.selected_regime}")
         if adaptive.pilot_diagnostics:
             print(f"  Pilot HES: {adaptive.pilot_diagnostics.hes:.3f}")
@@ -850,15 +849,15 @@ class TestAdaptiveVsStandardHGLE:
             standard, x0.copy(), method="COBYLA", options={"maxiter": maxiter}
         )
 
-        print(f"\n=== AdaptiveHGLE vs Standard HGLESampler ===")
+        print("\n=== AdaptiveHGLE vs Standard HGLESampler ===")
         print(f"Problem: {n_qubits}-qubit Ising model")
         print(f"Ansatz: RealAmplitudes (reps=2, {ansatz.num_parameters} params)")
-        print(f"\nAdaptiveHGLE:")
+        print("\nAdaptiveHGLE:")
         print(f"  Initial energy: {initial_energy_adaptive:.4f}")
         print(f"  Final energy: {result_adaptive.fun:.4f}")
         print(f"  Improvement: {initial_energy_adaptive - result_adaptive.fun:.4f}")
         print(f"  Selected regime: {adaptive.selected_regime}")
-        print(f"\nStandard HGLESampler:")
+        print("\nStandard HGLESampler:")
         print(f"  Initial energy: {initial_energy_standard:.4f}")
         print(f"  Final energy: {result_standard.fun:.4f}")
         print(f"  Improvement: {initial_energy_standard - result_standard.fun:.4f}")
@@ -904,10 +903,10 @@ class TestAdaptiveVsStandardHGLE:
         cut_value = -result.fun
         approx_ratio = cut_value / best_cut if best_cut > 0 else 0
 
-        print(f"\n=== AdaptiveHGLE MaxCut Convergence ===")
+        print("\n=== AdaptiveHGLE MaxCut Convergence ===")
         print(f"Graph: triangle ({n_qubits} nodes, {len(edges)} edges)")
         print(f"Optimal cut: {best_cut}")
-        print(f"\nAdaptiveHGLE Results:")
+        print("\nAdaptiveHGLE Results:")
         print(f"  Selected regime: {adaptive.selected_regime}")
         print(f"  Initial energy: {initial_energy:.4f}")
         print(f"  Final energy: {result.fun:.4f}")

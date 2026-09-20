@@ -1,7 +1,6 @@
 """Tests for problem-specific system definitions."""
 
 import numpy as np
-import pytest
 from qiskit.quantum_info import Statevector
 
 from qiskit_addon_hgle.systems import MaxCutSystem, MISSystem
@@ -226,8 +225,8 @@ class TestMaxCutSystem:
             )
 
         # Check specific values: +0.5 * weight
-        assert np.isclose(zz_coeffs[(0, 1)], 1.0), f"Edge (0,1) coeff should be 1.0"
-        assert np.isclose(zz_coeffs[(1, 2)], 0.5), f"Edge (1,2) coeff should be 0.5"
+        assert np.isclose(zz_coeffs[(0, 1)], 1.0), "Edge (0,1) coeff should be 1.0"
+        assert np.isclose(zz_coeffs[(1, 2)], 0.5), "Edge (1,2) coeff should be 0.5"
 
 
 class TestMISSystem:

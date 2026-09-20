@@ -14,12 +14,12 @@
 
 from .graphs import graph_to_ising_operator, maxcut_operator
 from .labs import (
-    labs_hamiltonian,
-    labs_energy,
-    labs_merit_factor,
-    labs_autocorrelation,
-    brute_force_labs,
     bitstring_to_sequence,
+    brute_force_labs,
+    labs_autocorrelation,
+    labs_energy,
+    labs_hamiltonian,
+    labs_merit_factor,
     sequence_to_bitstring,
 )
 

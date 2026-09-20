@@ -12,8 +12,8 @@
 
 """Trust-region optimizer co-designed for HGLE."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 from numpy.typing import NDArray

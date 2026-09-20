@@ -23,7 +23,6 @@ License: BSD-3-Clause
 Copyright (c) 2016, The Climate Corporation
 """
 
-from functools import reduce
 
 import numpy as np
 from scipy import linalg as LA

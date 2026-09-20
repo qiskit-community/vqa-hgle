@@ -10,7 +10,6 @@ from qiskit_addon_hgle.sampler import (
     HGLEConfig,
     HGLEEvaluation,
     HGLESampler,
-    _extract_counts,
 )
 
 

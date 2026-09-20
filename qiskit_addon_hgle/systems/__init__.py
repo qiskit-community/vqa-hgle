@@ -40,8 +40,8 @@ from .maxcut import MaxCutSystem
 from .mis import MISSystem
 
 __all__ = [
-    "SystemDefinition",
-    "MaxCutSystem",
-    "MISSystem",
     "LABSSystem",
+    "MISSystem",
+    "MaxCutSystem",
+    "SystemDefinition",
 ]

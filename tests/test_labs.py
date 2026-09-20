@@ -25,13 +25,13 @@ from qiskit_addon_hgle import (
     is_ising_hamiltonian,
 )
 from qiskit_addon_hgle.utils import (
+    bitstring_to_sequence,
+    brute_force_labs,
     labs_autocorrelation,
     labs_energy,
     labs_hamiltonian,
     labs_merit_factor,
-    bitstring_to_sequence,
     sequence_to_bitstring,
-    brute_force_labs,
 )
 from qiskit_addon_hgle.utils.labs import build_labs_interactions, labs_interaction_count
 

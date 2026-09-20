@@ -14,13 +14,12 @@ from qiskit.circuit.library import efficient_su2, real_amplitudes
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import HGLEConfig, HGLESampler, AdaptiveHGLE
+from qiskit_addon_hgle import AdaptiveHGLE, HGLEConfig, HGLESampler
 from qiskit_addon_hgle.utils import (
-    labs_hamiltonian,
-    labs_energy,
-    labs_merit_factor,
     brute_force_labs,
-    bitstring_to_sequence,
+    labs_energy,
+    labs_hamiltonian,
+    labs_merit_factor,
 )
 
 
@@ -256,13 +255,13 @@ class TestLABSComparison:
 
         print(f"\n=== HGLE vs Direct VQE Comparison (LABS n={n}) ===")
         print(f"Optimal: energy={opt_energy}, merit={opt_merit:.2f}")
-        print(f"\nHGLE:")
+        print("\nHGLE:")
         print(f"  Optimizer energy: {result_hgle.fun:.2f}")
         print(f"  LABS energy: {hgle_labs_energy}")
         print(f"  Merit factor: {hgle_merit:.2f}")
         print(f"  Evaluations: {hgle.eval_count}")
         print(f"  Mean kappa_r: {np.mean(hgle.kappa_history):.3f}")
-        print(f"\nDirect VQE:")
+        print("\nDirect VQE:")
         print(f"  Optimizer energy: {result_vqe.fun:.2f}")
         print(f"  LABS energy: {vqe_labs_energy}")
         print(f"  Merit factor: {vqe_merit:.2f}")

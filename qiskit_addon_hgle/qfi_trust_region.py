@@ -26,12 +26,14 @@ scalar black box.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .optimizers.qfi import AxisModelMismatchError, QFIParams, qfi_tr
+from .optimizers.qfi import AxisModelMismatchError as AxisModelMismatchError
+from .optimizers.qfi import QFIParams, qfi_tr
 from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
 from .trust_region import TrustRegionResult
 

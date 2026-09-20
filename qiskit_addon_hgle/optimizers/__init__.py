@@ -22,10 +22,10 @@ from .qfi import QFIParams, QFIResult, qfi_tr
 __all__ = [
     "DFOParams",
     "DFOResult",
-    "dfo_tr",
-    "quad_frob",
-    "trust_sub",
     "QFIParams",
     "QFIResult",
+    "dfo_tr",
     "qfi_tr",
+    "quad_frob",
+    "trust_sub",
 ]

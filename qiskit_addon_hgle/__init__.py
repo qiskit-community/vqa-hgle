@@ -47,7 +47,6 @@ from .adaptive import (
     CELRetuneResult,
     run_with_cel_retuning,
 )
-from .linalg import get_svd_backend, is_gpu_available, safe_svd
 from .compression import (
     CompressionResult,
     compress_feature_matrix,
@@ -56,6 +55,7 @@ from .compression import (
     compute_leverage_scores,
     hgle_energy_estimate,
 )
+from .dfo_trust_region import DFOConfig, DFOTrustRegion
 from .diagnostics import (
     HESDiagnostics,
     compute_eds,
@@ -64,6 +64,7 @@ from .diagnostics import (
     compute_sss,
     compute_wcs,
 )
+from .direct_aer_sampler import DirectAerSamplerAdapter
 from .features import (
     build_ising_features,
     build_ising_features_with_counts,
@@ -73,13 +74,15 @@ from .features import (
 from .features_higher_order import (
     build_higher_order_features,
     build_higher_order_features_with_counts,
-    extract_higher_order_structure,
     compute_higher_order_energy,
+    extract_higher_order_structure,
     get_hamiltonian_locality,
     is_ising_hamiltonian,
 )
-from .direct_aer_sampler import DirectAerSamplerAdapter
 from .hgle import HGLE, HGLEResult
+from .linalg import get_svd_backend, is_gpu_available, safe_svd
+from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
+from .qfi_trust_region import AxisModelMismatchError, QFIConfig, QFITrustRegion
 from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies import (
     CachedCompression,
@@ -99,9 +102,6 @@ from .transpilation import (
     transpile_qaoa_circuit,
 )
 from .trust_region import HGLETrustRegion, TrustRegionConfig, TrustRegionResult
-from .dfo_trust_region import DFOConfig, DFOTrustRegion
-from .qfi_trust_region import AxisModelMismatchError, QFIConfig, QFITrustRegion
-from .qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
 __all__ = [
     # Linear Algebra Utilities (GPU-accelerated SVD)

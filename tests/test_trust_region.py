@@ -1,7 +1,6 @@
 """Tests for trust_region module."""
 
 import numpy as np
-import pytest
 
 from qiskit_addon_hgle.trust_region import (
     HGLETrustRegion,

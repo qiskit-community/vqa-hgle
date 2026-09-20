@@ -13,8 +13,8 @@
 """AdaptiveHGLE: Self-tuning HGLE based on HES diagnostics."""
 
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -356,7 +356,7 @@ class AdaptiveHGLE:
 
 @dataclass
 class CELConfig:
-    """Configuration for CEL (Compression Error over the Landscape) tracking.
+    r"""Configuration for CEL (Compression Error over the Landscape) tracking.
 
     CEL is an experimental drift signal, not a validated performance
     improvement. On a 9-instance MaxCut/MIS sweep comparing

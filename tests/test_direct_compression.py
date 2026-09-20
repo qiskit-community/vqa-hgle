@@ -1,10 +1,9 @@
 """Tests for DirectCompression strategy."""
 
 import numpy as np
-import pytest
 
-from qiskit_addon_hgle.strategies.direct import DirectCompression
 from qiskit_addon_hgle.strategies.base import CompressionStrategy
+from qiskit_addon_hgle.strategies.direct import DirectCompression
 
 
 class TestDirectCompression:

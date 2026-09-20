@@ -1,7 +1,6 @@
 """End-to-end tests for QAOA with HGLE on Maximum Independent Set problems."""
 
 import numpy as np
-import pytest
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
@@ -78,7 +77,7 @@ class TestMISE2E:
         x0 = np.array([0.5, 0.3])
         result = minimize(hgle, x0, method="COBYLA", options={"maxiter": 100})
 
-        print(f"\n=== Triangle Graph MIS ===")
+        print("\n=== Triangle Graph MIS ===")
         print(f"Optimal size: {optimal_size}")
         print(f"HGLE final energy: {result.fun:.4f}")
 
@@ -88,7 +87,7 @@ class TestMISE2E:
         n_qubits = 5
 
         optimal_size, optimal_bs = brute_force_mis(edges, n_qubits)
-        print(f"\n=== Path Graph MIS (5 nodes) ===")
+        print("\n=== Path Graph MIS (5 nodes) ===")
         print(f"Optimal size: {optimal_size}, bitstring: {optimal_bs}")
         assert optimal_size == 3
 
