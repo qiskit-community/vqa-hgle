@@ -234,8 +234,12 @@ def dfo_tr(
     x_initial = x_initial.reshape((n, 1))
 
     # Build initial sample set
-    Y, nY = _build_initial_sample(x_initial, delta, "auto")
-    f_values = np.empty((nY, 1))
+    Y_init, nY = _build_initial_sample(x_initial, delta, "auto")
+    # Annotate as general-shape arrays: both are reassigned below with results
+    # of hstack/vstack/fancy-indexing whose inferred shape differs from the
+    # initial 2-D literal, which newer numpy stubs reject as a shape mismatch.
+    Y: NDArray[np.float64] = Y_init
+    f_values: NDArray[np.float64] = np.empty((nY, 1))
 
     # Evaluate initial sample set
     for i in range(nY):

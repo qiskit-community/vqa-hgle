@@ -98,7 +98,7 @@ def compress_feature_matrix(
 
     c_r = V_r.T @ (V_r @ coefficients)
     c_norm = np.linalg.norm(coefficients)
-    kappa_r = np.linalg.norm(coefficients - c_r) / (c_norm + 1e-10)
+    kappa_r = float(np.linalg.norm(coefficients - c_r) / (c_norm + 1e-10))
 
     weights = leverage_scores / (np.sum(leverage_scores) + 1e-10)
     energy = float(np.sum(weights * energies))

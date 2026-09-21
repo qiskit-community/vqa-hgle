@@ -330,7 +330,7 @@ class GPSurrogate:
         return cast(NDArray[np.float64], np.sum(diff * diff, axis=-1))
 
     def _kernel(self, sq_dists: NDArray[np.float64], length_scale: float) -> NDArray[np.float64]:
-        return np.exp(-0.5 * sq_dists / (length_scale**2))
+        return cast(NDArray[np.float64], np.exp(-0.5 * sq_dists / (length_scale**2)))
 
     def _refit_length_scale(self, x_w: NDArray[np.float64]) -> float:
         sq_dists = self._pairwise_sq_dists_whitened(x_w, x_w)

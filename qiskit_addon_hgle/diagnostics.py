@@ -159,7 +159,7 @@ def compute_scs(
 
     effective_rank = total_var**2 / np.sum(sv_squared**2)
 
-    scs = 1.0 - effective_rank / d
+    scs = float(1.0 - effective_rank / d)
     scs = float(np.clip(scs, 0.0, 1.0))
 
     return scs

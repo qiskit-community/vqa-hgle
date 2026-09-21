@@ -284,7 +284,7 @@ class HGLETrustRegion:
         Returns:
             List of probe offsets from current point.
         """
-        probes = [np.zeros(self.n_params)]
+        probes: list[NDArray] = [np.zeros(self.n_params)]
         for i in range(self.n_params):
             e_i = np.zeros(self.n_params)
             e_i[i] = radius
