@@ -158,6 +158,7 @@ class HGLE:
         self._callback = callback
 
         # Normalize and validate optimizer
+        self._optimizer: str | Callable
         if isinstance(optimizer, str):
             if optimizer in ("adaptive", "trust-region"):
                 self._optimizer = optimizer
@@ -213,6 +214,7 @@ class HGLE:
             rng = np.random.default_rng()
             x0 = rng.uniform(-np.pi, np.pi, n_params)
 
+        objective: AdaptiveHGLE | HGLESampler
         if self._optimizer == "adaptive":
             objective = AdaptiveHGLE(
                 self._sampler,

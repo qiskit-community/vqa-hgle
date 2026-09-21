@@ -174,7 +174,8 @@ def extract_ising_structure(
         elif len(z_positions) == 1:
             local_coeffs[z_positions[0]] += np.real(coeff)
         elif len(z_positions) == 2:
-            edge = tuple(sorted(z_positions))
+            lo, hi = sorted(z_positions)
+            edge = (lo, hi)
             if edge not in edge_coeffs:
                 edges.append(edge)
                 edge_coeffs[edge] = 0.0

@@ -15,6 +15,7 @@
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -29,6 +30,18 @@ from .sampler import HGLEConfig, HGLEEvaluation, HGLESampler
 from .strategies.base import CompressionStrategy
 from .strategies.leverage import LeverageCompression
 from .trust_region import TrustRegionResult
+
+
+class _Minimizer(Protocol):
+    """Structural type for the trust-region optimizers accepted by
+    :func:`run_with_cel_retuning` -- anything exposing a ``minimize``
+    method with the shared signature (``HGLETrustRegion``,
+    ``DFOTrustRegion``, ``QFITrustRegion``, or a compatible custom
+    optimizer)."""
+
+    def minimize(
+        self, x0: NDArray[np.float64], *, track_history: bool = ...
+    ) -> TrustRegionResult: ...
 
 
 @dataclass
@@ -112,6 +125,8 @@ class AdaptiveHGLE:
         if not self._initialized:
             self._initialize(params)
 
+        # _initialize() always assigns _hgle_sampler before returning.
+        assert self._hgle_sampler is not None
         return self._hgle_sampler(params)
 
     def evaluate(self, params: NDArray[np.float64]) -> HGLEEvaluation:
@@ -126,6 +141,8 @@ class AdaptiveHGLE:
         if not self._initialized:
             self._initialize(params)
 
+        # _initialize() always assigns _hgle_sampler before returning.
+        assert self._hgle_sampler is not None
         return self._hgle_sampler.evaluate(params)
 
     def _initialize(self, params: NDArray[np.float64]) -> None:
@@ -618,7 +635,7 @@ class CELRetuneResult:
 
 
 def run_with_cel_retuning(
-    chunk_factory: Callable[[], tuple[CELAdaptiveHGLE, object]],
+    chunk_factory: Callable[[], tuple[CELAdaptiveHGLE, _Minimizer]],
     x0: NDArray[np.float64],
     retune_config: CELRetuneConfig | None = None,
     *,

@@ -107,8 +107,8 @@ def build_labs_interactions(n: int) -> list[tuple[int, int, int, int]]:
         for i in range(n - k):
             for j in range(i + 1, n - k):
                 # 4-body term: s_i * s_{i+k} * s_j * s_{j+k}
-                interaction = tuple(sorted([i, i + k, j, j + k]))
-                interactions.append(interaction)
+                a, b, c, d = sorted([i, i + k, j, j + k])
+                interactions.append((a, b, c, d))
     return interactions
 
 
@@ -254,8 +254,11 @@ def brute_force_labs(n: int) -> tuple[int, str, float]:
     Returns:
         Tuple of (best_energy, best_bitstring, merit_factor).
     """
+    if n < 1:
+        raise ValueError(f"n must be a positive integer, got {n}.")
+
     best_energy = float("inf")
-    best_bitstring = None
+    best_bitstring: str | None = None
 
     for x in range(2**n):
         bitstring = format(x, f"0{n}b")
@@ -266,5 +269,8 @@ def brute_force_labs(n: int) -> tuple[int, str, float]:
             best_energy = energy
             best_bitstring = bitstring
 
+    # The loop runs 2**n >= 2 times for n >= 1 and its first iteration always
+    # improves on the initial +inf, so best_bitstring is guaranteed assigned.
+    assert best_bitstring is not None
     merit = (n * n) / (2 * best_energy) if best_energy > 0 else float("inf")
     return int(best_energy), best_bitstring, merit
