@@ -19,6 +19,7 @@ Implementation matches the validated hgle_qaoa codebase.
 """
 
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -216,7 +217,7 @@ def _scaled_softmax(
     log_w = -tau * (energies - e_min)
     log_w = log_w - np.max(log_w)
     w = np.exp(log_w)
-    return w / np.sum(w)
+    return cast(NDArray[np.float64], w / np.sum(w))
 
 
 def compute_sss(

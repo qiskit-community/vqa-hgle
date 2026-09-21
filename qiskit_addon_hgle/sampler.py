@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -55,13 +56,13 @@ def _extract_counts(pub_result) -> dict[str, int]:
         if hasattr(data, attr):
             bit_array = getattr(data, attr)
             if hasattr(bit_array, "get_counts"):
-                return bit_array.get_counts()
+                return cast("dict[str, int]", bit_array.get_counts())
 
     for attr in dir(data):
         if not attr.startswith("_"):
             obj = getattr(data, attr)
             if hasattr(obj, "get_counts"):
-                return obj.get_counts()
+                return cast("dict[str, int]", obj.get_counts())
 
     raise ValueError(
         f"Could not extract counts from sampler result. "

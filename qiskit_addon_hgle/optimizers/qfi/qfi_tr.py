@@ -39,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -630,7 +631,7 @@ def solve_qfi_subproblem(
 
     def _step_from_u(u: NDArray[np.float64]) -> NDArray[np.float64]:
         d_reduced = q @ (l_inv_sqrt * u)
-        return d_reduced
+        return cast(NDArray[np.float64], d_reduced)
 
     if np.all(eigvals_m > 0):
         u_newton = -np.linalg.solve(m_tilde, g_tilde)

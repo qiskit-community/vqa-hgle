@@ -14,6 +14,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -358,7 +359,7 @@ class HGLETrustRegion:
             return np.zeros(self.n_params)
 
         if gHg <= 0:
-            return -radius * g / g_norm
+            return cast(NDArray, -radius * g / g_norm)
 
         tau = min(1.0, g_norm**3 / (radius * gHg))
-        return -tau * radius * g / g_norm
+        return cast(NDArray, -tau * radius * g / g_norm)

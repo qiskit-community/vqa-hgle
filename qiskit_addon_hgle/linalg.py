@@ -201,5 +201,5 @@ def is_gpu_available() -> bool:
     if torch.cuda.is_available():
         return True
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-        return torch.backends.mps.is_built()
+        return bool(torch.backends.mps.is_built())
     return False

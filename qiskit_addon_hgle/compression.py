@@ -17,6 +17,7 @@ Implementation matches the validated hgle_qaoa codebase.
 """
 
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -231,7 +232,7 @@ def compute_leverage_scores(
     U, _, _ = safe_svd(A, full_matrices=False)
     U_r = U[:, :rank]
 
-    return np.sum(U_r**2, axis=1)
+    return cast(NDArray[np.float64], np.sum(U_r**2, axis=1))
 
 
 def compute_effective_rank(A: NDArray[np.float64]) -> float:

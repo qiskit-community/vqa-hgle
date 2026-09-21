@@ -50,6 +50,7 @@ away.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -73,7 +74,7 @@ def _whiten(vecs: NDArray[np.float64], qfi: NDArray[np.float64]) -> NDArray[np.f
         return np.zeros((vecs.shape[0], 0))
     q = eigvecs[:, mask]
     l_sqrt = np.sqrt(eigvals[mask])
-    return (vecs @ q) * l_sqrt[None, :]
+    return cast(NDArray[np.float64], (vecs @ q) * l_sqrt[None, :])
 
 
 def warm_start_points(
@@ -326,7 +327,7 @@ class GPSurrogate:
         self, a_w: NDArray[np.float64], b_w: NDArray[np.float64]
     ) -> NDArray[np.float64]:
         diff = a_w[:, None, :] - b_w[None, :, :]
-        return np.sum(diff * diff, axis=-1)
+        return cast(NDArray[np.float64], np.sum(diff * diff, axis=-1))
 
     def _kernel(self, sq_dists: NDArray[np.float64], length_scale: float) -> NDArray[np.float64]:
         return np.exp(-0.5 * sq_dists / (length_scale**2))

@@ -19,6 +19,8 @@ The LABS problem requires 4-local (ZZZZ) interactions, extending beyond
 the standard 2-local Ising model supported by the base HGLE.
 """
 
+from typing import cast
+
 import numpy as np
 from numpy.typing import NDArray
 from qiskit.quantum_info import SparsePauliOp
@@ -152,7 +154,7 @@ class LABSSystem(SystemDefinition):
         Returns:
             Coefficients aligned with feature_map output.
         """
-        return self._coefficients.copy()
+        return cast(NDArray[np.float64], self._coefficients.copy())
 
     def evaluate_bitstring(self, bitstring: str) -> dict:
         """Evaluate a bitstring solution for LABS.

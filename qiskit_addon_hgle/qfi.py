@@ -237,7 +237,7 @@ def qfi_manual_overlap(
         job = sampler.run([pub])
         counts = job.result()[0].data.meas.get_counts()
         total = sum(counts.values())
-        return counts.get(zero_bitstring, 0) / total
+        return float(counts.get(zero_bitstring, 0) / total)
 
     f_mat = np.zeros((n, n))
     for i in range(n):
