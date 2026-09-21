@@ -198,7 +198,10 @@ class AdaptiveHGLE:
 
     def _tuned_config(self) -> tuple[HGLEConfig, CompressionStrategy]:
         """Tuned HGLE configuration based on bottleneck component."""
+        # Only reached from _initialize() after it has assigned (and
+        # null-checked) _pilot_diagnostics.
         diag = self._pilot_diagnostics
+        assert diag is not None
 
         rank_fraction = 0.5
         n_samples = 1024
@@ -240,10 +243,14 @@ class AdaptiveHGLE:
 
     def _warn_low_hes(self) -> None:
         """Warn user about low HES score."""
+        # Only reached from _initialize() after it has assigned (and
+        # null-checked) _pilot_diagnostics.
+        diag = self._pilot_diagnostics
+        assert diag is not None
         warnings.warn(
-            f"HES = {self._pilot_diagnostics.hes:.2f} < 0.25. "
+            f"HES = {diag.hes:.2f} < 0.25. "
             f"HGLE may not be effective. Consider neural surrogate or "
-            f"direct gradient methods. Bottleneck: {self._pilot_diagnostics.bottleneck}",
+            f"direct gradient methods. Bottleneck: {diag.bottleneck}",
             UserWarning,
             stacklevel=4,
         )
@@ -482,6 +489,8 @@ class CELAdaptiveHGLE(AdaptiveHGLE):
         if not self._initialized:
             self._initialize(params)
 
+        # _initialize() always assigns _hgle_sampler before returning.
+        assert self._hgle_sampler is not None
         evaluation = self._hgle_sampler.evaluate(params)
         self._update_cel(evaluation)
         return evaluation.energy
@@ -529,10 +538,11 @@ class CELAdaptiveHGLE(AdaptiveHGLE):
             return None
 
         if getattr(sampler, "_is_higher_order", False):
-            if getattr(sampler, "_interactions", None) is None:
+            interactions = getattr(sampler, "_interactions", None)
+            if interactions is None:
                 return None
             _, energies = build_higher_order_features(
-                evaluation.counts, sampler._interactions, sampler._coefficients
+                evaluation.counts, interactions, sampler._coefficients
             )
         else:
             if getattr(sampler, "_edges", None) is None:
