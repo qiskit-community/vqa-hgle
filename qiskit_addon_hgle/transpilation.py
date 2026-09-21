@@ -215,6 +215,9 @@ def create_pass_manager(
     )
 
     if should_optimize:
+        # should_optimize includes `num_qubits is not None`, but mypy cannot
+        # narrow through the composite boolean.
+        assert num_qubits is not None
         pm = _add_qopt_passes(pm, num_qubits, backend, config)
 
     return pm

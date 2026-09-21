@@ -503,14 +503,14 @@ def _fit_gradient_and_diagonal_model(
         evaluations came from an axis-probe cache hit specifically
         (always ``0`` unless ``gp`` is given).
     """
-    indices = range(n) if axes_to_fit is None else axes_to_fit
+    indices: range | NDArray[np.intp] = range(n) if axes_to_fit is None else axes_to_fit
     g = np.zeros(n) if g_stale is None else g_stale.copy()
     m_diag = np.zeros(n) if m_diag_stale is None else m_diag_stale.copy()
     n_probe_evals = 0
     n_axis_probe_reuses = 0
 
     if harmonic_aware:
-        indices = list(indices)
+        index_list = list(indices)
 
         def fit_one(j: int):
             return fit_axis_model_adaptive(
@@ -522,13 +522,13 @@ def _fit_gradient_and_diagonal_model(
                 convergence_tol=harmonic_convergence_tol,
             )
 
-        if max_workers is not None and len(indices) > 1:
+        if max_workers is not None and len(index_list) > 1:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                models = list(executor.map(fit_one, indices))
+                models = list(executor.map(fit_one, index_list))
         else:
-            models = [fit_one(j) for j in indices]
+            models = [fit_one(j) for j in index_list]
 
-        for j, model in zip(indices, models, strict=False):
+        for j, model in zip(index_list, models, strict=False):
             g[j] = model.gradient
             m_diag[j] = model.curvature
             n_probe_evals += 2 * model.harmonic + 1
@@ -751,6 +751,8 @@ def qfi_tr(
             # Round-robin: every axis gets refreshed at least once every
             # ceil(n / axes_per_iteration) iterations; un-refreshed axes
             # reuse last iteration's fitted (g_j, m_diag_j).
+            # partial_refresh is only True when axes_per_iteration is set.
+            assert p.axes_per_iteration is not None
             k = p.axes_per_iteration
             axes_to_fit = (cursor + np.arange(k)) % n
             cursor = (cursor + k) % n
@@ -774,6 +776,7 @@ def qfi_tr(
         # solve_qfi_subproblem.
         qfi_executor = None
         qfi_future = None
+        qfi_executor = None
         qfi = None
         if p.harmonic_aware and p.max_workers is not None:
             # Submitted but not awaited yet -- overlaps with the axis fit
@@ -807,7 +810,12 @@ def qfi_tr(
         )
         if qfi_future is not None:
             qfi = np.asarray(qfi_future.result(), dtype=np.float64)
+            # qfi_executor is set alongside qfi_future in the same branch.
+            assert qfi_executor is not None
             qfi_executor.shutdown()
+        # qfi is now set: either directly in the else branch above, or from
+        # the future just awaited.
+        assert qfi is not None
         nfev += n_probe_evals
         n_axis_probe_reuses += n_reused_this_iter
         g_prev, m_diag_prev = g, m_diag
@@ -865,7 +873,7 @@ def qfi_tr(
         else:
             rho = -np.inf
 
-        d_norm_f = float(np.sqrt(max(d @ (qfi @ d), 0.0)))
+        d_norm_f = float(np.sqrt(max(float(d @ (qfi @ d)), 0.0)))
         hit_boundary = d_norm_f >= (1.0 - p.boundary_tol) * delta
 
         if rho > p.eta_low:

@@ -60,7 +60,7 @@ class HESDiagnostics:
     def bottleneck(self) -> str:
         """Identify the lowest-scoring component (the bottleneck)."""
         scores = {"EDS": self.eds, "SCS": self.scs, "WCS": self.wcs, "SSS": self.sss}
-        return min(scores, key=scores.get)
+        return min(scores, key=lambda k: scores[k])
 
     @property
     def regime(self) -> str:
@@ -194,7 +194,7 @@ def compute_wcs(
     n_eff = 1.0 / np.sum(weights**2)
     n_eff_ratio = n_eff / n_samples
 
-    wcs = 4.0 * n_eff_ratio * (1.0 - n_eff_ratio)
+    wcs = float(4.0 * n_eff_ratio * (1.0 - n_eff_ratio))
     wcs = float(np.clip(wcs, 0.0, 1.0))
 
     return wcs

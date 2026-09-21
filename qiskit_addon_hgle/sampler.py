@@ -254,6 +254,8 @@ class HGLESampler:
 
         # Use appropriate feature builder based on Hamiltonian locality
         if self._is_higher_order:
+            # _interactions is set (not None) exactly when _is_higher_order.
+            assert self._interactions is not None
             A, energies = build_higher_order_features(
                 counts, self._interactions, self._coefficients
             )
@@ -460,6 +462,8 @@ class HGLESampler:
             counts = _extract_counts(pub_result)
 
             if self._is_higher_order:
+                # _interactions is set (not None) exactly when _is_higher_order.
+                assert self._interactions is not None
                 A, sample_energies = build_higher_order_features(
                     counts, self._interactions, self._coefficients
                 )

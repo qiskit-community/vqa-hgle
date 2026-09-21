@@ -251,6 +251,11 @@ class HGLETrustRegion:
                 gp.prune(params, self._identity_metric)
 
             if track_history:
+                # These three are initialized to lists (not None) exactly
+                # when track_history is set, above.
+                assert param_history is not None
+                assert value_history is not None
+                assert radius_history is not None
                 param_history.append(params.copy())
                 value_history.append(value)
                 radius_history.append(radius)

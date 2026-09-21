@@ -356,11 +356,12 @@ class GPSurrogate:
         k_mat = self._kernel(sq_dists, self._length_scale)
         k_mat[np.diag_indices_from(k_mat)] += self.noise + _JITTER
 
-        self._chol = np.linalg.cholesky(k_mat)
-        mean_f = np.mean(f_vec)
+        chol = cast(NDArray[np.float64], np.linalg.cholesky(k_mat))
+        self._chol = chol
+        mean_f = float(np.mean(f_vec))
         self._f_mean = mean_f
         y = f_vec - mean_f
-        self._alpha = np.linalg.solve(self._chol.T, np.linalg.solve(self._chol, y))
+        self._alpha = np.linalg.solve(chol.T, np.linalg.solve(chol, y))
         self._x_w = x_w
         self._dirty = False
 
@@ -397,6 +398,11 @@ class GPSurrogate:
             return float("nan"), float("inf")
 
         self._refresh(qfi)
+        # _refresh populates these whenever there are points to fit, which is
+        # guaranteed here by the n_points >= min_points check above.
+        assert self._length_scale is not None
+        assert self._chol is not None
+        assert self._alpha is not None
 
         x_q = np.asarray(x_query, dtype=np.float64).reshape(1, -1)
         x_q_w = _whiten(x_q, qfi)
