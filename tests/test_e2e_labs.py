@@ -14,8 +14,8 @@ from qiskit.circuit.library import efficient_su2, real_amplitudes
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import AdaptiveHGLE, HGLEConfig, HGLESampler
-from qiskit_addon_hgle.utils import (
+from vqa_hgle import AdaptiveHGLE, HGLEConfig, HGLESampler
+from vqa_hgle.utils import (
     brute_force_labs,
     labs_energy,
     labs_hamiltonian,

@@ -6,13 +6,13 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.quantum_info import Statevector
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLE,
     AdaptiveHGLE,
     HGLEConfig,
     HGLESampler,
 )
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle.utils import maxcut_operator
 
 from .conftest import decompose_qaoa_circuit, get_fast_sampler
 

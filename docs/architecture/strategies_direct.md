@@ -1,6 +1,6 @@
 # DirectCompression (Strategy)
 
-**File:** `qiskit_addon_hgle/strategies/direct.py`
+**File:** `vqa_hgle/strategies/direct.py`
 
 Direct sample mean estimation without compression (full-fidelity baseline).
 
@@ -88,7 +88,7 @@ strategy = DirectCompression(tau=5.0)
 ## Usage Example
 
 ```python
-from qiskit_addon_hgle import HGLESampler, DirectCompression
+from vqa_hgle import HGLESampler, DirectCompression
 
 # Standard direct estimation
 strategy = DirectCompression(tau=1.0)

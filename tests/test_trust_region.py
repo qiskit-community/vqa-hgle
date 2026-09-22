@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from qiskit_addon_hgle.trust_region import (
+from vqa_hgle.trust_region import (
     HGLETrustRegion,
     TrustRegionConfig,
     TrustRegionResult,

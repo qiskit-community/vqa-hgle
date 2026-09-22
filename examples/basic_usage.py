@@ -19,8 +19,8 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit_aer import AerSimulator
 from qiskit_aer.primitives import SamplerV2 as AerSampler
 
-from qiskit_addon_hgle import HGLEConfig, HGLESampler, LeverageCompression
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle import HGLEConfig, HGLESampler, LeverageCompression
+from vqa_hgle.utils import maxcut_operator
 
 
 def create_random_graph(n_nodes: int, edge_probability: float = 0.3, seed: int = 42):

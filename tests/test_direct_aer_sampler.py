@@ -18,8 +18,8 @@ pytest.importorskip("qiskit_aer")
 from qiskit_aer import AerSimulator
 from qiskit_aer.primitives import SamplerV2 as AerSampler
 
-from qiskit_addon_hgle.direct_aer_sampler import DirectAerSamplerAdapter
-from qiskit_addon_hgle.sampler import HGLEConfig, HGLESampler, _extract_counts
+from vqa_hgle.direct_aer_sampler import DirectAerSamplerAdapter
+from vqa_hgle.sampler import HGLEConfig, HGLESampler, _extract_counts
 
 
 def create_test_problem(n_qubits: int = 3) -> SparsePauliOp:
@@ -239,7 +239,7 @@ class TestDirectAerSamplerAdapterFullHGLEEvaluation:
         assert hgle.history[0].counts != hgle.history[2].counts
 
     def test_missing_aer_raises_helpful_error(self, monkeypatch, bound_test_circuit):
-        import qiskit_addon_hgle.direct_aer_sampler as module
+        import vqa_hgle.direct_aer_sampler as module
 
         monkeypatch.setattr(module, "_HAS_AER", False)
         with pytest.raises(ImportError, match="qiskit-aer"):

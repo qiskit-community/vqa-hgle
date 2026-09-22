@@ -27,7 +27,7 @@ from qiskit.quantum_info import SparsePauliOp
 
 from _utils import create_efficient_su2, create_real_amplitudes, create_two_local
 
-from qiskit_addon_hgle import HGLE, AdaptiveHGLE, HGLEConfig, HGLESampler
+from vqa_hgle import HGLE, AdaptiveHGLE, HGLEConfig, HGLESampler
 
 
 def create_ising_hamiltonian(n_qubits: int, J: float = 1.0, h: float = 0.5) -> SparsePauliOp:
@@ -305,7 +305,7 @@ def example_maxcut_with_efficientsu2():
     print("Example: MaxCut with EfficientSU2 (VQE-style)")
     print("=" * 60)
 
-    from qiskit_addon_hgle.utils import maxcut_operator
+    from vqa_hgle.utils import maxcut_operator
 
     # Define a small graph
     edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]

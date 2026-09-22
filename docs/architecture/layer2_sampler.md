@@ -1,6 +1,6 @@
 # HGLESampler (Layer 2)
 
-**File:** `qiskit_addon_hgle/sampler.py`
+**File:** `vqa_hgle/sampler.py`
 
 Stateful HGLE compression wrapper for Qiskit Sampler primitives. This is the core computational layer.
 
@@ -111,7 +111,7 @@ __call__(params)
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from scipy.optimize import minimize
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 ansatz = QAOAAnsatz(cost_op, reps=2)
 hgle = HGLESampler(

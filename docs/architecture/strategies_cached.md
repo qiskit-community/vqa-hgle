@@ -1,6 +1,6 @@
 # CachedCompression (Strategy)
 
-**File:** `qiskit_addon_hgle/strategies/cached.py`
+**File:** `vqa_hgle/strategies/cached.py`
 
 SVD-caching compression strategy for improved efficiency.
 
@@ -144,7 +144,7 @@ Current number of cached SVDs.
 ## Usage Example
 
 ```python
-from qiskit_addon_hgle import HGLESampler, CachedCompression
+from vqa_hgle import HGLESampler, CachedCompression
 
 # Enable SVD caching with moderate threshold
 strategy = CachedCompression(cache_threshold=0.1, max_cache_size=5)

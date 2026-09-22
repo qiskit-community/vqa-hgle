@@ -1,6 +1,6 @@
 # Development Workflow Guide
 
-This guide covers development workflows for contributing to `qiskit-addon-hgle`.
+This guide covers development workflows for contributing to `vqa-hgle`.
 
 ## Overview: Branches vs Forks
 
@@ -29,8 +29,8 @@ brew install uv
 
 ```bash
 # Clone the repository
-git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
-cd qiskit-addon-hgle
+git clone https://github.com/qiskit-community/vqa-hgle.git
+cd vqa-hgle
 
 # Install dependencies (creates .venv automatically)
 uv sync
@@ -39,7 +39,7 @@ uv sync
 uv sync --all-extras
 
 # Verify installation
-uv run python -c "import qiskit_addon_hgle; print('OK')"
+uv run python -c "import vqa_hgle; print('OK')"
 ```
 
 ## Branch-Based Development (Team Members)
@@ -83,7 +83,7 @@ uv run pytest tests/ -v
 uv run pytest tests/test_compression.py -v
 
 # Run with coverage
-uv run pytest tests/ --cov=qiskit_addon_hgle
+uv run pytest tests/ --cov=vqa_hgle
 ```
 
 #### 4. Commit changes
@@ -147,26 +147,26 @@ Use this workflow if you don't have write access or prefer isolated development.
 
 #### 1. Fork on GitHub
 
-Click "Fork" on [https://github.com/qiskit-community/qiskit-addon-hgle](https://github.com/qiskit-community/qiskit-addon-hgle)
+Click "Fork" on [https://github.com/qiskit-community/vqa-hgle](https://github.com/qiskit-community/vqa-hgle)
 
 #### 2. Clone your fork
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/qiskit-addon-hgle.git
-cd qiskit-addon-hgle
+git clone https://github.com/YOUR_USERNAME/vqa-hgle.git
+cd vqa-hgle
 ```
 
 #### 3. Add upstream remote
 
 ```bash
-git remote add upstream https://github.com/qiskit-community/qiskit-addon-hgle.git
+git remote add upstream https://github.com/qiskit-community/vqa-hgle.git
 
 # Verify remotes
 git remote -v
-# origin    https://github.com/YOUR_USERNAME/qiskit-addon-hgle.git (fetch)
-# origin    https://github.com/YOUR_USERNAME/qiskit-addon-hgle.git (push)
-# upstream  https://github.com/qiskit-community/qiskit-addon-hgle.git (fetch)
-# upstream  https://github.com/qiskit-community/qiskit-addon-hgle.git (push)
+# origin    https://github.com/YOUR_USERNAME/vqa-hgle.git (fetch)
+# origin    https://github.com/YOUR_USERNAME/vqa-hgle.git (push)
+# upstream  https://github.com/qiskit-community/vqa-hgle.git (fetch)
+# upstream  https://github.com/qiskit-community/vqa-hgle.git (push)
 ```
 
 #### 4. Install dependencies
@@ -215,7 +215,7 @@ git push origin feature/my-feature
 
 1. Go to your fork on GitHub
 2. Click "Compare & pull request"
-3. Set base repository to `qiskit-community/qiskit-addon-hgle`
+3. Set base repository to `qiskit-community/vqa-hgle`
 4. Set base branch to `main`
 5. Fill in PR title and description
 6. Click "Create pull request"
@@ -272,7 +272,7 @@ uv run pytest tests/test_compression.py::TestCompression -v
 uv run pytest tests/test_compression.py::TestCompression::test_basic -v
 
 # Run with coverage report
-uv run pytest tests/ --cov=qiskit_addon_hgle --cov-report=term-missing
+uv run pytest tests/ --cov=vqa_hgle --cov-report=term-missing
 
 # Run tests matching a pattern
 uv run pytest tests/ -k "trust_region" -v
@@ -293,11 +293,11 @@ We follow standard Python conventions:
 
 ```bash
 # Format code (if black/ruff is configured)
-uv run black qiskit_addon_hgle/
-uv run isort qiskit_addon_hgle/
+uv run black vqa_hgle/
+uv run isort vqa_hgle/
 
 # Check formatting without changes
-uv run black --check qiskit_addon_hgle/
+uv run black --check vqa_hgle/
 ```
 
 ### Docstrings

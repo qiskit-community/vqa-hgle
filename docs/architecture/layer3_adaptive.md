@@ -1,6 +1,6 @@
 # AdaptiveHGLE (Layer 3)
 
-**File:** `qiskit_addon_hgle/adaptive.py`
+**File:** `vqa_hgle/adaptive.py`
 
 Self-tuning HGLE wrapper that auto-configures based on HES diagnostics.
 
@@ -104,7 +104,7 @@ else:                              regime = "alternative"  # warns, reuses aggre
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from scipy.optimize import minimize
-from qiskit_addon_hgle import AdaptiveHGLE, AdaptiveConfig
+from vqa_hgle import AdaptiveHGLE, AdaptiveConfig
 
 ansatz = QAOAAnsatz(cost_op, reps=2)
 config = AdaptiveConfig(n_pilot_samples=1024)

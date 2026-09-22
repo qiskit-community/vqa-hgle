@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle.features import (
+from vqa_hgle.features import (
     build_ising_features,
     build_ising_features_with_counts,
     compute_ising_energy,

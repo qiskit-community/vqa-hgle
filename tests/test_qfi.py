@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle.optimizers.qfi.axis_model import AxisModel, fit_axis_model
+from vqa_hgle.optimizers.qfi.axis_model import AxisModel, fit_axis_model
 
 
 class TestFitAxisModel:
@@ -134,7 +134,7 @@ class TestQFILincombQGT:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt
+        from vqa_hgle.qfi import qfi_lincomb_qgt
 
         theta1 = Parameter("theta1")
         theta2 = Parameter("theta2")
@@ -158,7 +158,7 @@ class TestQFILincombQGT:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt
+        from vqa_hgle.qfi import qfi_lincomb_qgt
 
         theta1 = Parameter("theta1")
         theta2 = Parameter("theta2")
@@ -180,7 +180,7 @@ class TestQFIManualOverlap:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_manual_overlap
+        from vqa_hgle.qfi import qfi_manual_overlap
 
         theta1 = Parameter("theta1")
         theta2 = Parameter("theta2")
@@ -198,7 +198,7 @@ class TestQFIManualOverlap:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_manual_overlap
+        from vqa_hgle.qfi import qfi_manual_overlap
 
         theta1 = Parameter("theta1")
         theta2 = Parameter("theta2")
@@ -223,7 +223,7 @@ class TestQFIManualOverlap:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt, qfi_manual_overlap
+        from vqa_hgle.qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
         a = Parameter("a")
         b = Parameter("b")
@@ -244,7 +244,7 @@ class TestQFIManualOverlap:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt, qfi_manual_overlap
+        from vqa_hgle.qfi import qfi_lincomb_qgt, qfi_manual_overlap
 
         a = Parameter("a")
         b = Parameter("b")
@@ -274,7 +274,7 @@ class TestSignConventionRegression:
     """
 
     def test_dome_shaped_axis_is_not_treated_as_interior(self):
-        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import (
+        from vqa_hgle.optimizers.qfi.qfi_tr import (
             _fit_gradient_and_diagonal_model,
         )
 

@@ -1,6 +1,6 @@
 # HGLE Tutorials
 
-This directory contains tutorials for using qiskit-addon-hgle.
+This directory contains tutorials for using vqa-hgle.
 
 ## Tutorials
 
@@ -12,7 +12,7 @@ This directory contains tutorials for using qiskit-addon-hgle.
 ## Prerequisites
 
 ```bash
-pip install qiskit-addon-hgle
+pip install vqa-hgle
 ```
 
 For larger systems (AerSampler):
@@ -25,7 +25,7 @@ pip install qiskit-aer
 ```python
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 # Create QAOA ansatz for your cost operator
 ansatz = QAOAAnsatz(cost_op, reps=2)
@@ -41,5 +41,5 @@ print(f"Energy: {result.eigenvalue:.4f}")
 
 - [Architecture Documentation](../architecture/README.md) - Detailed module-by-module code documentation
 - [Development workflow](../guides/development_workflow.md) - Task-oriented contributor guide
-- [examples/](https://github.com/qiskit-community/qiskit-addon-hgle/tree/main/examples) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
-- [README.md](https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/README.md) - Project overview, installation, and quick start
+- [examples/](https://github.com/qiskit-community/vqa-hgle/tree/main/examples) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
+- [README.md](https://github.com/qiskit-community/vqa-hgle/blob/main/README.md) - Project overview, installation, and quick start

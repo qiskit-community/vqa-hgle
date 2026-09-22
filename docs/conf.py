@@ -1,5 +1,3 @@
-# This code is a Qiskit project.
-#
 # (C) Copyright IBM 2025.
 #
 # This code is licensed under the Apache License, Version 2.0. You may
@@ -10,13 +8,13 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-"""Sphinx documentation builder configuration for qiskit-addon-hgle."""
+"""Sphinx documentation builder configuration for vqa-hgle."""
 
 from __future__ import annotations
 
 import qiskit_sphinx_theme
 
-project = "qiskit-addon-hgle"
+project = "vqa-hgle"
 copyright = "2025, IBM Research"  # pylint: disable=redefined-builtin
 author = "IBM Research"
 

@@ -1,5 +1,5 @@
 name: ✨ Feature request
-description: Suggest a new feature or enhancement for qiskit-addon-hgle
+description: Suggest a new feature or enhancement for vqa-hgle
 labels: ["enhancement"]
 body:
   - type: textarea

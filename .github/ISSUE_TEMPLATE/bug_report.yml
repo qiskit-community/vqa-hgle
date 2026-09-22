@@ -1,5 +1,5 @@
 name: 🐛 Bug report
-description: Report a problem with qiskit-addon-hgle
+description: Report a problem with vqa-hgle
 labels: ["bug"]
 body:
   - type: markdown
@@ -34,11 +34,11 @@ body:
     attributes:
       label: Environment
       description: |
-        Output of `pip show qiskit qiskit-addon-hgle`, your Python version, and
+        Output of `pip show qiskit vqa-hgle`, your Python version, and
         your operating system.
       placeholder: |
         qiskit: 2.x.y
-        qiskit-addon-hgle: 0.1.0
+        vqa-hgle: 0.1.0
         Python: 3.11
         OS: macOS 14
     validations:

@@ -1,6 +1,6 @@
 # HGLE Test Suite
 
-This directory contains the test suite for `qiskit-addon-hgle`. Tests are organized by module and functionality.
+This directory contains the test suite for `vqa-hgle`. Tests are organized by module and functionality.
 
 ## Running Tests
 
@@ -18,7 +18,7 @@ uv run pytest tests/test_sampler.py
 uv run pytest tests/test_ansatz_types.py::TestAdaptiveVsStandardHGLE
 
 # Run with coverage report
-uv run pytest --cov=qiskit_addon_hgle --cov-report=html
+uv run pytest --cov=vqa_hgle --cov-report=html
 ```
 
 ## Test Organization

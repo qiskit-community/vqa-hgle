@@ -6,7 +6,7 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle.sampler import (
+from vqa_hgle.sampler import (
     HGLEConfig,
     HGLEEvaluation,
     HGLESampler,

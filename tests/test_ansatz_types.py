@@ -23,7 +23,7 @@ from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLE,
     AdaptiveHGLE,
     HGLEConfig,
@@ -452,7 +452,7 @@ class TestMaxCutWithVQEAnsatz:
         """Test MaxCut optimization using EfficientSU2 ansatz finds near-optimal solution."""
         from qiskit.quantum_info import Statevector
 
-        from qiskit_addon_hgle.utils import maxcut_operator
+        from vqa_hgle.utils import maxcut_operator
 
         # Simple 4-node cycle graph (optimal cut = 4)
         edges = [(0, 1), (1, 2), (2, 3), (3, 0)]
@@ -507,7 +507,7 @@ class TestMaxCutWithVQEAnsatz:
         """Test MaxCut optimization using RealAmplitudes ansatz finds near-optimal solution."""
         from qiskit.quantum_info import Statevector
 
-        from qiskit_addon_hgle.utils import maxcut_operator
+        from vqa_hgle.utils import maxcut_operator
 
         # Triangle graph (optimal cut = 2)
         edges = [(0, 1), (1, 2), (2, 0)]
@@ -671,7 +671,7 @@ class TestEnergyConvergence:
     def test_maxcut_convergence(self):
         """Test energy convergence for MaxCut problem."""
 
-        from qiskit_addon_hgle.utils import maxcut_operator
+        from vqa_hgle.utils import maxcut_operator
 
         edges = [(0, 1), (1, 2), (2, 3), (3, 0)]
         n_qubits = 4
@@ -869,7 +869,7 @@ class TestAdaptiveVsStandardHGLE:
         Validates that AdaptiveHGLE can handle MaxCut Hamiltonians and achieve
         meaningful optimization results (energy improvement from random start).
         """
-        from qiskit_addon_hgle.utils import maxcut_operator
+        from vqa_hgle.utils import maxcut_operator
 
         # Simple triangle graph (3 nodes, 3 edges)
         edges = [(0, 1), (1, 2), (0, 2)]

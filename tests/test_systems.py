@@ -3,7 +3,7 @@
 import numpy as np
 from qiskit.quantum_info import Statevector
 
-from qiskit_addon_hgle.systems import MaxCutSystem, MISSystem
+from vqa_hgle.systems import MaxCutSystem, MISSystem
 
 
 class TestMaxCutSystem:

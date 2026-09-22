@@ -16,7 +16,7 @@ This approach is particularly effective when the energy landscape has low effect
 ## Installation
 
 ```bash
-pip install qiskit-addon-hgle
+pip install vqa-hgle
 ```
 
 ## Basic Usage
@@ -62,7 +62,7 @@ HGLE works with any Qiskit sampler. Choose based on your needs:
 
 ```python
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 # Create sampler - exact simulation, good for <= 6 qubits
 sampler = StatevectorSampler()
@@ -83,7 +83,7 @@ For systems with more than 6 qubits, AerSampler is much faster:
 ```python
 from qiskit import transpile
 from qiskit_aer.primitives import SamplerV2 as AerSampler
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 # Transpile ansatz for Aer (required for QAOAAnsatz)
 ansatz_transpiled = transpile(
@@ -143,7 +143,7 @@ For a simpler experience, use the `HGLE` class:
 
 ```python
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 # Create HGLE optimizer
 hgle = HGLE(StatevectorSampler(), ansatz)
@@ -160,7 +160,7 @@ print(f"Optimal parameters: {result.optimal_point}")
 ```python
 from qiskit import transpile
 from qiskit_aer.primitives import SamplerV2 as AerSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 # Transpile for Aer
 ansatz_transpiled = transpile(
@@ -183,7 +183,7 @@ print(f"Optimal parameters: {result.optimal_point}")
 HGLE Effectiveness Score (HES) predicts how well HGLE will work:
 
 ```python
-from qiskit_addon_hgle import compute_hes, build_ising_features
+from vqa_hgle import compute_hes, build_ising_features
 
 # After getting samples, compute HES
 # (This is done automatically inside HGLESampler)
@@ -204,4 +204,4 @@ print(f"Bottleneck: {diag.bottleneck}")
 ## Next Steps
 
 - [Trust-Region Optimization](trust_region.md) - Using HGLE with trust-region optimizers (HGLETrustRegion, DFOTrustRegion, QFITrustRegion)
-- [examples/](https://github.com/qiskit-community/qiskit-addon-hgle/tree/main/examples) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion
+- [examples/](https://github.com/qiskit-community/vqa-hgle/tree/main/examples) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion

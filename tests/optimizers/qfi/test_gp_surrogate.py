@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle.optimizers.qfi.gp_surrogate import (
+from vqa_hgle.optimizers.qfi.gp_surrogate import (
     GPSurrogate,
     _whiten,
     warm_start_points,

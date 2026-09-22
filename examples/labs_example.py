@@ -25,7 +25,7 @@ from qiskit.quantum_info import Statevector
 
 from _utils import create_efficient_su2, create_real_amplitudes
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLE,
     AdaptiveHGLE,
     HGLEConfig,
@@ -33,7 +33,7 @@ from qiskit_addon_hgle import (
     LABSSystem,
     TrustRegionConfig,
 )
-from qiskit_addon_hgle.utils import (
+from vqa_hgle.utils import (
     labs_hamiltonian,
     labs_energy,
     labs_merit_factor,

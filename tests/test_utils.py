@@ -2,7 +2,7 @@
 
 import pytest
 
-from qiskit_addon_hgle.utils.graphs import graph_to_ising_operator, maxcut_operator
+from vqa_hgle.utils.graphs import graph_to_ising_operator, maxcut_operator
 
 
 class TestMaxcutOperator:
@@ -136,7 +136,7 @@ class TestOperatorCompatibility:
 
     def test_maxcut_extractable(self):
         """Test that maxcut operator works with extract_ising_structure."""
-        from qiskit_addon_hgle.features import extract_ising_structure
+        from vqa_hgle.features import extract_ising_structure
 
         edges = [(0, 1), (1, 2), (0, 2)]
         op = maxcut_operator(edges)
@@ -148,7 +148,7 @@ class TestOperatorCompatibility:
 
     def test_ising_extractable(self):
         """Test that Ising operator works with extract_ising_structure."""
-        from qiskit_addon_hgle.features import extract_ising_structure
+        from vqa_hgle.features import extract_ising_structure
 
         edges = [(0, 1, 0.5), (1, 2, 0.3)]
         local_fields = [0.1, 0.0, -0.1]

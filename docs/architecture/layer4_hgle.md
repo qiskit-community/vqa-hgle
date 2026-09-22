@@ -1,6 +1,6 @@
 # HGLE (Layer 4)
 
-**File:** `qiskit_addon_hgle/hgle.py`
+**File:** `vqa_hgle/hgle.py`
 
 The highest-level entry point implementing a MinimumEigensolver-like interface.
 
@@ -77,7 +77,7 @@ compute_minimum_eigenvalue(operator)
 ```python
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 ansatz = QAOAAnsatz(cost_op, reps=2)
 hgle = HGLE(StatevectorSampler(), ansatz, optimizer="adaptive")

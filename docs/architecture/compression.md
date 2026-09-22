@@ -1,6 +1,6 @@
 # compression.py (Layer 1)
 
-**File:** `qiskit_addon_hgle/compression.py`
+**File:** `vqa_hgle/compression.py`
 
 Core HGLE compression functions using leverage-score sampling. This is the fundamental computational layer.
 

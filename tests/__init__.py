@@ -1,1 +1,1 @@
-"""Tests for qiskit-addon-hgle."""
+"""Tests for vqa-hgle."""

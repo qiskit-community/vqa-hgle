@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from qiskit_addon_hgle.strategies.base import CompressionStrategy
-from qiskit_addon_hgle.strategies.direct import DirectCompression
+from vqa_hgle.strategies.base import CompressionStrategy
+from vqa_hgle.strategies.direct import DirectCompression
 
 
 class TestDirectCompression:

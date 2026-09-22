@@ -9,5 +9,5 @@ Release notes are tracked as `reno <https://docs.openstack.org/reno/>`_ fragment
 
    reno report
 
-See the `GitHub releases page <https://github.com/qiskit-community/qiskit-addon-hgle/releases>`_
+See the `GitHub releases page <https://github.com/qiskit-community/vqa-hgle/releases>`_
 for published version history.

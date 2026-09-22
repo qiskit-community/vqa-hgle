@@ -21,10 +21,10 @@ from qiskit.circuit import Parameter, QuantumCircuit
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
 
-from qiskit_addon_hgle import HGLEConfig, HGLESampler
-from qiskit_addon_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
-from qiskit_addon_hgle.systems import MISSystem
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle import HGLEConfig, HGLESampler
+from vqa_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
+from vqa_hgle.systems import MISSystem
+from vqa_hgle.utils import maxcut_operator
 
 
 def ry_ansatz(n_qubits: int) -> QuantumCircuit:

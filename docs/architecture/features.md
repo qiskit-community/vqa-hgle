@@ -1,6 +1,6 @@
 # features.py (Layer 1)
 
-**File:** `qiskit_addon_hgle/features.py`
+**File:** `vqa_hgle/features.py`
 
 Feature matrix construction for HGLE from measurement counts and Qiskit operators.
 

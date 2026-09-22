@@ -14,7 +14,7 @@ from qiskit.circuit.library import efficient_su2
 from qiskit.primitives import StatevectorSampler
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLEConfig,
     HGLESampler,
     LABSSystem,
@@ -24,7 +24,7 @@ from qiskit_addon_hgle import (
     get_hamiltonian_locality,
     is_ising_hamiltonian,
 )
-from qiskit_addon_hgle.utils import (
+from vqa_hgle.utils import (
     bitstring_to_sequence,
     brute_force_labs,
     labs_autocorrelation,
@@ -33,7 +33,7 @@ from qiskit_addon_hgle.utils import (
     labs_merit_factor,
     sequence_to_bitstring,
 )
-from qiskit_addon_hgle.utils.labs import build_labs_interactions, labs_interaction_count
+from vqa_hgle.utils.labs import build_labs_interactions, labs_interaction_count
 
 
 class TestLABSUtilities:
@@ -397,7 +397,7 @@ class TestLABSWithHGLE:
 
     def test_hgle_sampler_ising_still_works(self):
         """Test that standard Ising Hamiltonians still work correctly."""
-        from qiskit_addon_hgle.utils import maxcut_operator
+        from vqa_hgle.utils import maxcut_operator
 
         edges = [(0, 1), (1, 2), (2, 0)]
         n = 3

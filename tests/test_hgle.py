@@ -6,9 +6,9 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle.hgle import HGLE, HGLEResult
-from qiskit_addon_hgle.sampler import HGLEConfig
-from qiskit_addon_hgle.trust_region import TrustRegionConfig
+from vqa_hgle.hgle import HGLE, HGLEResult
+from vqa_hgle.sampler import HGLEConfig
+from vqa_hgle.trust_region import TrustRegionConfig
 
 
 def create_test_problem(n_qubits: int = 3):
@@ -225,7 +225,7 @@ class TestHGLEOptimizationQuality:
         hgle = HGLE(sampler, ansatz, optimizer="adaptive")
 
         initial_point = np.array([0.1, 0.1])
-        from qiskit_addon_hgle.sampler import HGLESampler
+        from vqa_hgle.sampler import HGLESampler
 
         temp_sampler = HGLESampler(
             sampler, ansatz, cost_op, config=HGLEConfig(track_diagnostics=False)

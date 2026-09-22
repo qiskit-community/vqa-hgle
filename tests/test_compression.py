@@ -5,7 +5,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle.compression import (
+from vqa_hgle.compression import (
     CompressionResult,
     compress_feature_matrix,
     compute_effective_rank,

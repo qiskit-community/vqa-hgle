@@ -6,7 +6,7 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle.adaptive import (
+from vqa_hgle.adaptive import (
     AdaptiveConfig,
     AdaptiveHGLE,
     CELAdaptiveHGLE,
@@ -14,8 +14,8 @@ from qiskit_addon_hgle.adaptive import (
     CELRetuneConfig,
     run_with_cel_retuning,
 )
-from qiskit_addon_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
-from qiskit_addon_hgle.utils import labs_hamiltonian
+from vqa_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
+from vqa_hgle.utils import labs_hamiltonian
 
 
 def create_test_problem(n_qubits: int = 3):
@@ -474,7 +474,7 @@ class TestCELAdaptiveHGLE:
         """
         from qiskit.circuit.library import efficient_su2
 
-        from qiskit_addon_hgle.features_higher_order import build_higher_order_features
+        from vqa_hgle.features_higher_order import build_higher_order_features
 
         n = 5
         cost_op = labs_hamiltonian(n=n)
@@ -621,7 +621,7 @@ class TestRunWithCelRetuning:
         """Each subsequent chunk should be seeded from the prior chunk's
         optimal_params, not restarted from the original x0 -- verified by
         monkeypatching QFITrustRegion.minimize to record its x0 argument."""
-        from qiskit_addon_hgle import QFITrustRegion
+        from vqa_hgle import QFITrustRegion
 
         ansatz, cost_op = _ry_ansatz_and_hamiltonian(3)
         retune_cfg = CELRetuneConfig(

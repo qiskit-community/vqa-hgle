@@ -1,12 +1,12 @@
 # HGLE Architecture Documentation
 
-This directory contains linked documentation for the qiskit-addon-hgle codebase, organized as a caller-callee graph with detailed functionality descriptions.
+This directory contains linked documentation for the vqa-hgle codebase, organized as a caller-callee graph with detailed functionality descriptions.
 
 ## Architectural Layers
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                         qiskit-addon-hgle                               │
+│                         vqa-hgle                               │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Layer 4: HGLE (MinimumEigensolver-like interface)                      │
 │      Complete solution with built-in optimizers                         │

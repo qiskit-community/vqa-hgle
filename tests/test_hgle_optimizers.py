@@ -8,7 +8,7 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle.hgle import (
+from vqa_hgle.hgle import (
     GRADIENT_BASED_OPTIMIZERS,
     GRADIENT_FREE_OPTIMIZERS,
     HGLE,
@@ -349,7 +349,7 @@ class TestGradientMethod:
 
     def test_hgle_sampler_gradient_exists(self, simple_setup):
         """Test that HGLESampler has gradient method."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -364,7 +364,7 @@ class TestGradientMethod:
 
     def test_gradient_shape(self, simple_setup):
         """Test that gradient returns correct shape."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -381,7 +381,7 @@ class TestGradientMethod:
 
     def test_gradient_methods_return_values(self, simple_setup):
         """Test that both gradient methods return finite values."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -405,7 +405,7 @@ class TestGradientMethod:
 
     def test_gradient_invalid_method(self, simple_setup):
         """Test that invalid gradient method raises error."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -421,7 +421,7 @@ class TestGradientMethod:
 
     def test_gradient_param_shift_default(self, simple_setup):
         """Test that param-shift is the default gradient method."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -440,7 +440,7 @@ class TestGradientMethod:
 
     def test_gradient_param_shift_batched(self, simple_setup):
         """Test batched parameter-shift gradient computation."""
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         sampler, ansatz, cost_op = simple_setup
         hgle_sampler = HGLESampler(
@@ -481,7 +481,7 @@ class TestQFIOptimizerDispatch:
 
     def test_qfi_trust_region_runs_end_to_end(self, simple_setup):
         """Test that optimizer="qfi-trust-region" produces a valid HGLEResult."""
-        from qiskit_addon_hgle import QFIConfig
+        from vqa_hgle import QFIConfig
 
         sampler, ansatz, cost_op = simple_setup
 
@@ -527,7 +527,7 @@ class TestQFIOptimizerDispatch:
 
     def test_qfi_uses_qfi_trust_region(self, simple_setup, monkeypatch):
         """Test that the 'qfi-trust-region' dispatch path actually invokes QFITrustRegion."""
-        import qiskit_addon_hgle.hgle as hgle_module
+        import vqa_hgle.hgle as hgle_module
 
         sampler, ansatz, cost_op = simple_setup
         calls = {"count": 0}

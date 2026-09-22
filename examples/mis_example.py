@@ -22,13 +22,13 @@ from qiskit.quantum_info import SparsePauliOp, Statevector
 
 from _utils import create_qaoa_ansatz
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLE,
     AdaptiveHGLE,
     HGLEConfig,
     HGLESampler,
 )
-from qiskit_addon_hgle.systems import MISSystem
+from vqa_hgle.systems import MISSystem
 
 
 def get_sampler(use_aer=False):

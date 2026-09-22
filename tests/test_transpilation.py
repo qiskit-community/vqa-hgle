@@ -5,7 +5,7 @@ import pytest
 from qiskit.circuit import QuantumCircuit
 from qiskit.quantum_info import SparsePauliOp
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HAS_ANNOTATED_ANSATZ,
     HAS_QOPT_BEST_PRACTICES,
     HAS_TRANSPILATION_PASSES,
@@ -15,7 +15,7 @@ from qiskit_addon_hgle import (
     get_optimization_status,
     transpile_qaoa_circuit,
 )
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle.utils import maxcut_operator
 
 
 class TestOptimizationStatus:
@@ -224,7 +224,7 @@ class TestIntegrationWithHGLE:
         """Test that created ansatz works with HGLESampler."""
         from qiskit.primitives import StatevectorSampler
 
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         cost_op = maxcut_operator([(0, 1), (1, 2), (2, 0)], n_qubits=3)
         ansatz = create_qaoa_ansatz(cost_op, reps=2, optimize=False)

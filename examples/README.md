@@ -1,6 +1,6 @@
 # HGLE Examples
 
-This directory contains example scripts demonstrating how to use `qiskit-addon-hgle` for variational quantum optimization.
+This directory contains example scripts demonstrating how to use `vqa-hgle` for variational quantum optimization.
 
 ## Running Examples
 
@@ -245,7 +245,7 @@ Low-level sampler with manual configuration:
 **With StatevectorSampler:**
 ```python
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 config = HGLEConfig(n_samples=1024, rank=8, track_diagnostics=True)
 hgle = HGLESampler(StatevectorSampler(), ansatz, cost_op, config=config)
@@ -258,7 +258,7 @@ result = minimize(hgle, x0, method="COBYLA")
 ```python
 from qiskit import transpile
 from qiskit_aer.primitives import SamplerV2 as AerSampler
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 # Transpile for Aer
 ansatz_transpiled = transpile(ansatz, basis_gates=["cx", "u3", "rz", "rx", "ry"])
@@ -278,7 +278,7 @@ print(hgle.hes_history)     # HES diagnostic scores
 ### AdaptiveHGLE
 Auto-configuring sampler based on HES diagnostics:
 ```python
-from qiskit_addon_hgle import AdaptiveHGLE
+from vqa_hgle import AdaptiveHGLE
 
 adaptive = AdaptiveHGLE(sampler, ansatz, cost_op)
 result = minimize(adaptive, x0, method="COBYLA")
@@ -294,7 +294,7 @@ High-level interface with built-in optimizer:
 **With StatevectorSampler:**
 ```python
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 hgle = HGLE(StatevectorSampler(), ansatz, optimizer="adaptive")
 result = hgle.compute_minimum_eigenvalue(cost_op)
@@ -309,7 +309,7 @@ print(result.selected_regime)   # Auto-selected regime
 ```python
 from qiskit import transpile
 from qiskit_aer.primitives import SamplerV2 as AerSampler
-from qiskit_addon_hgle import HGLE
+from vqa_hgle import HGLE
 
 # Transpile for Aer
 ansatz_transpiled = transpile(ansatz, basis_gates=["cx", "u3", "rz", "rx", "ry"])
@@ -330,7 +330,7 @@ and [docs/tutorials/trust_region.md](../docs/tutorials/trust_region.md) for
 all three.
 
 ```python
-from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
+from vqa_hgle import HGLETrustRegion, TrustRegionConfig
 
 optimizer = HGLETrustRegion(hgle, n_params=ansatz.num_parameters,
                              config=TrustRegionConfig())
@@ -361,7 +361,7 @@ print(f"Mean HES: {np.mean(hgle.hes_history):.3f}")
 ## Requirements
 
 - `qiskit >= 1.2`
-- `qiskit-addon-hgle`
+- `vqa-hgle`
 - `numpy`, `scipy`
 - Optional: `qiskit-aer` for faster simulation on larger systems
 

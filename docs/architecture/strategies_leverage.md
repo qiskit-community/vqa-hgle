@@ -1,6 +1,6 @@
 # LeverageCompression (Strategy)
 
-**File:** `qiskit_addon_hgle/strategies/leverage.py`
+**File:** `vqa_hgle/strategies/leverage.py`
 
 Default HGLE compression strategy using leverage scores from truncated SVD.
 
@@ -76,7 +76,7 @@ class CompressionStrategy(Protocol):
 ## Usage Example
 
 ```python
-from qiskit_addon_hgle import HGLESampler, LeverageCompression
+from vqa_hgle import HGLESampler, LeverageCompression
 
 # Explicit strategy (same as default)
 strategy = LeverageCompression()

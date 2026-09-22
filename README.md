@@ -1,4 +1,4 @@
-# qiskit-addon-hgle
+# vqa-hgle
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
@@ -13,7 +13,7 @@ HGLE is a compression technique that uses leverage-score sampling to enable effi
 ### From PyPI (when available)
 
 ```bash
-pip install qiskit-addon-hgle
+pip install vqa-hgle
 ```
 
 ### From Source with uv (Recommended)
@@ -25,8 +25,8 @@ pip install qiskit-addon-hgle
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Clone and install
-git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
-cd qiskit-addon-hgle
+git clone https://github.com/qiskit-community/vqa-hgle.git
+cd vqa-hgle
 
 # Install with uv (creates venv automatically)
 uv sync
@@ -44,8 +44,8 @@ uv run pytest tests/
 ### From Source with pip
 
 ```bash
-git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
-cd qiskit-addon-hgle
+git clone https://github.com/qiskit-community/vqa-hgle.git
+cd vqa-hgle
 
 pip install -e .
 
@@ -77,8 +77,8 @@ uv sync --all-extras
 ```python
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import HGLE
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle import HGLE
+from vqa_hgle.utils import maxcut_operator
 
 # Define a MaxCut problem
 edges = [(0, 1), (1, 2), (2, 3), (0, 3)]
@@ -99,7 +99,7 @@ print(f"Selected regime: {result.selected_regime}")
 
 ```python
 from scipy.optimize import minimize
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
+from vqa_hgle import HGLESampler, HGLEConfig
 
 # Create HGLE sampler
 hgle = HGLESampler(
@@ -120,7 +120,7 @@ print(f"κ_r history: {hgle.kappa_history}")
 ### Using Pure Functions (Layer 1)
 
 ```python
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     build_ising_features,
     compress_feature_matrix,
     compute_hes,
@@ -152,7 +152,7 @@ Beyond MaxCut, HGLE ships structured problem definitions for:
 - **LABS** (`LABSSystem`) — Low Autocorrelation Binary Sequences, which requires higher-order (up to 4-body ZZZZ) Hamiltonian terms; `HGLESampler` auto-detects these.
 
 ```python
-from qiskit_addon_hgle.systems import MaxCutSystem, MISSystem, LABSSystem
+from vqa_hgle.systems import MaxCutSystem, MISSystem, LABSSystem
 
 mis = MISSystem(n_qubits=4, edges=[(0, 1), (1, 2), (2, 3), (3, 0)])
 cost_op = mis.get_hamiltonian()
@@ -164,7 +164,7 @@ See [examples/mis_example.py](examples/mis_example.py) and [examples/labs_exampl
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                         qiskit-addon-hgle                               │
+│                         vqa-hgle                               │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Layer 4: HGLE (MinimumEigensolver-like interface)                      │
 │      Complete solution with built-in optimizers                         │
@@ -225,8 +225,8 @@ from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
 from qiskit.circuit.library import QAOAAnsatz
 from scipy.optimize import minimize
-from qiskit_addon_hgle import HGLESampler, HGLEConfig
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle import HGLESampler, HGLEConfig
+from vqa_hgle.utils import maxcut_operator
 
 # 1. Connect to IBM Quantum
 service = QiskitRuntimeService()  # uses saved credentials
@@ -300,7 +300,7 @@ pip install git+https://github.com/qiskit-community/qopt-best-practices.git
 Then use the transpilation utilities:
 
 ```python
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     create_qaoa_ansatz,
     create_pass_manager,
     TranspilationConfig,
@@ -339,7 +339,7 @@ HGLE provides three trust-region optimizers that share a common `minimize(x0)` i
 A probe-based quadratic-model trust-region method with a dogleg step, applicable to any black-box objective (including QAOA):
 
 ```python
-from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
+from vqa_hgle import HGLETrustRegion, TrustRegionConfig
 
 config = TrustRegionConfig(initial_radius=0.5, max_iterations=50)
 optimizer = HGLETrustRegion(hgle_sampler, n_params=4, config=config)
@@ -372,7 +372,7 @@ are expensive relative to the extra bookkeeping.
 Based on the Conn-Scheinberg-Vicente derivative-free optimization algorithm with Frobenius norm minimization; also applicable to any black-box objective (including QAOA):
 
 ```python
-from qiskit_addon_hgle import DFOTrustRegion, DFOConfig
+from vqa_hgle import DFOTrustRegion, DFOConfig
 
 config = DFOConfig(initial_radius=0.5, max_iterations=100)
 optimizer = DFOTrustRegion(hgle_sampler, n_params=4, config=config)
@@ -391,7 +391,7 @@ This algorithm is adapted from Conn, Scheinberg, and Vicente, *Introduction to D
 Shapes its trust region using the ansatz's Quantum Fisher Information (QFI) matrix combined with an exact per-axis sinusoid fit `C(theta) = A + B*cos(theta) + D*sin(theta)`. This gives faster convergence than the black-box optimizers above, but **requires every parameter to enter the circuit through exactly one native rotation gate** (e.g. a layer of per-qubit `RY`/`RZ` gates) — it is **not** compatible with `QAOAAnsatz`, whose shared mixer/cost angles violate that assumption:
 
 ```python
-from qiskit_addon_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
+from vqa_hgle.qfi_trust_region import QFIConfig, QFITrustRegion
 
 # ansatz/sampler auto-detected from an HGLESampler objective
 config = QFIConfig(max_iterations=30, qfi_method="lincomb_qgt")
@@ -406,8 +406,8 @@ See [examples/qfi_trust_region_basic.py](examples/qfi_trust_region_basic.py) and
 HGLE supports multiple compression strategies that can be selected based on your needs:
 
 ```python
-from qiskit_addon_hgle import HGLESampler
-from qiskit_addon_hgle.strategies import (
+from vqa_hgle import HGLESampler
+from vqa_hgle.strategies import (
     LeverageCompression,  # SVD-based (default)
     DirectCompression,    # No compression, sample mean
     CachedCompression,    # SVD-based, with SVD caching across similar batches
@@ -444,7 +444,7 @@ class MyStrategy:
 
 ## Documentation
 
-- [Full documentation](https://qiskit-community.github.io/qiskit-addon-hgle/) (build locally with `tox -e docs`)
+- [Full documentation](https://qiskit-community.github.io/vqa-hgle/) (build locally with `tox -e docs`)
 - [Architecture overview](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
 - [Guides](docs/guides/)

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from qiskit_addon_hgle.diagnostics import (
+from vqa_hgle.diagnostics import (
     HESDiagnostics,
     compute_eds,
     compute_hes,
@@ -203,7 +203,7 @@ class TestComputeWCS:
 
         wcs = compute_wcs(energies, counts, tau=1.0)
 
-        from qiskit_addon_hgle.diagnostics import _scaled_softmax
+        from vqa_hgle.diagnostics import _scaled_softmax
 
         weights = _scaled_softmax(energies, tau=1.0)
         n_eff = 1.0 / np.sum(weights**2)

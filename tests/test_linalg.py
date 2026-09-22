@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-import qiskit_addon_hgle.linalg as linalg_module
-from qiskit_addon_hgle.linalg import (
+import vqa_hgle.linalg as linalg_module
+from vqa_hgle.linalg import (
     _HAS_TORCH,
     get_svd_backend,
     is_gpu_available,
@@ -578,7 +578,7 @@ class TestIntegrationWithCompression:
 
     def test_compression_uses_safe_svd(self):
         """Test that compression module works with safe_svd."""
-        from qiskit_addon_hgle.compression import compress_feature_matrix
+        from vqa_hgle.compression import compress_feature_matrix
 
         A = np.random.randn(100, 50)
         energies = np.random.randn(100)
@@ -592,7 +592,7 @@ class TestIntegrationWithCompression:
 
     def test_diagnostics_uses_safe_svd(self):
         """Test that diagnostics module works with safe_svd."""
-        from qiskit_addon_hgle.diagnostics import compute_scs, compute_sss
+        from vqa_hgle.diagnostics import compute_scs, compute_sss
 
         A = np.random.randn(100, 50)
         energies = np.random.randn(100)

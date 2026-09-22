@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle import DFOConfig, DFOTrustRegion
-from qiskit_addon_hgle.optimizers.dfo import DFOParams, DFOResult, dfo_tr
+from vqa_hgle import DFOConfig, DFOTrustRegion
+from vqa_hgle.optimizers.dfo import DFOParams, DFOResult, dfo_tr
 
 
 class TestDFOParams:
@@ -117,7 +117,7 @@ class TestDFOTrustRegion:
 
     def test_interface_matches_hgle_trust_region(self):
         """Test that interface matches HGLETrustRegion."""
-        from qiskit_addon_hgle import HGLETrustRegion
+        from vqa_hgle import HGLETrustRegion
 
         def quadratic(x):
             return np.sum(x**2)
@@ -202,7 +202,7 @@ class TestDFOVsHGLETrustRegion:
     @pytest.mark.parametrize("n_params", [2, 4, 6])
     def test_both_minimize_sphere(self, n_params):
         """Both optimizers should minimize sphere function."""
-        from qiskit_addon_hgle import HGLETrustRegion, TrustRegionConfig
+        from vqa_hgle import HGLETrustRegion, TrustRegionConfig
 
         def sphere(x):
             return np.sum(x**2)
@@ -248,7 +248,7 @@ class TestDFOWithHGLE:
         from qiskit.primitives import StatevectorSampler
         from qiskit.quantum_info import SparsePauliOp
 
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         cost_op = SparsePauliOp.from_list([("ZZI", 1.0), ("ZIZ", 1.0), ("IZZ", 1.0)])
         ansatz = QAOAAnsatz(cost_op, reps=1)
@@ -326,7 +326,7 @@ class TestDFODimensionWarning:
         """Test warning behavior at the threshold boundary."""
         import warnings
 
-        from qiskit_addon_hgle.dfo_trust_region import HIGH_DIM_THRESHOLD
+        from vqa_hgle.dfo_trust_region import HIGH_DIM_THRESHOLD
 
         def quadratic(x):
             return np.sum(x**2)

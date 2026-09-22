@@ -23,7 +23,7 @@ The built-in `HGLETrustRegion` uses a simple probe-based approach:
 import numpy as np
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorSampler
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLESampler,
     HGLEConfig,
     HGLETrustRegion,
@@ -46,7 +46,7 @@ import numpy as np
 from qiskit import transpile
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit_aer.primitives import SamplerV2 as AerSampler
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLESampler,
     HGLEConfig,
     HGLETrustRegion,
@@ -102,12 +102,12 @@ print(f"Converged: {result.converged}")
 
 `DFOTrustRegion` wraps a vendored derivative-free quadratic-interpolation
 trust-region algorithm (BSD-3-Clause; see
-[THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/THIRD_PARTY_LICENSES.md)), based on
+[THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)), based on
 Conn, Scheinberg, and Vicente's *Introduction to Derivative-Free
 Optimization* (SIAM, 2009):
 
 ```python
-from qiskit_addon_hgle import DFOTrustRegion, DFOConfig
+from vqa_hgle import DFOTrustRegion, DFOConfig
 
 # Configure DFO
 dfo_config = DFOConfig(
@@ -159,7 +159,7 @@ simultaneously, which breaks this assumption — use `HGLETrustRegion` or
 `DFOTrustRegion` for QAOA instead.
 
 ```python
-from qiskit_addon_hgle import QFITrustRegion, QFIConfig
+from vqa_hgle import QFITrustRegion, QFIConfig
 
 qfi_config = QFIConfig(max_iterations=50)
 

@@ -1,6 +1,6 @@
 # linalg.py (Support Module)
 
-**File:** `qiskit_addon_hgle/linalg.py`
+**File:** `vqa_hgle/linalg.py`
 
 Linear algebra utilities with optional GPU acceleration for SVD computation.
 

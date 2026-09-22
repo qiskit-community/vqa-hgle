@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle.compression import CompressionResult
-from qiskit_addon_hgle.linalg import _HAS_TORCH
-from qiskit_addon_hgle.strategies import (
+from vqa_hgle.compression import CompressionResult
+from vqa_hgle.linalg import _HAS_TORCH
+from vqa_hgle.strategies import (
     CachedCompression,
     CompressionStrategy,
     LeverageCompression,

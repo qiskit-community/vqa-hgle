@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from qiskit_addon_hgle import QFIConfig, QFITrustRegion
-from qiskit_addon_hgle.optimizers.qfi import QFIParams, QFIResult, qfi_tr
-from qiskit_addon_hgle.optimizers.qfi.qfi_tr import solve_qfi_subproblem
+from vqa_hgle import QFIConfig, QFITrustRegion
+from vqa_hgle.optimizers.qfi import QFIParams, QFIResult, qfi_tr
+from vqa_hgle.optimizers.qfi.qfi_tr import solve_qfi_subproblem
 
 
 class TestQFIParams:
@@ -411,7 +411,7 @@ class TestQFITrustRegion:
         """Interface should match HGLETrustRegion's TrustRegionResult shape."""
         from qiskit.primitives import StatevectorEstimator
 
-        from qiskit_addon_hgle import HGLETrustRegion
+        from vqa_hgle import HGLETrustRegion
 
         hamiltonian_ops = _h2_hamiltonian()
         estimator = StatevectorEstimator()
@@ -476,7 +476,7 @@ class TestQFITrustRegion:
         pytest.importorskip("qiskit")
         from qiskit.circuit import Parameter, QuantumCircuit
 
-        from qiskit_addon_hgle.qfi_trust_region import HIGH_DIM_THRESHOLD
+        from vqa_hgle.qfi_trust_region import HIGH_DIM_THRESHOLD
 
         n = HIGH_DIM_THRESHOLD + 1
         ansatz = QuantumCircuit(n)
@@ -511,7 +511,7 @@ class TestH2EndToEnd:
     """End-to-end reproduction of the paper's H2 trust-region trace.
 
     Oracle values below are computed directly from the real ansatz +
-    Hamiltonian (via qiskit_addon_hgle.qfi.qfi_lincomb_qgt and
+    Hamiltonian (via vqa_hgle.qfi.qfi_lincomb_qgt and
     StatevectorEstimator), NOT copied from the paper's printed table
     (qfi_trust_region_vqa/tables/tab_h2_iteration_log.tex). The paper's
     own closed_form_cost has an isolated sign error on the
@@ -541,8 +541,8 @@ class TestH2EndToEnd:
     def test_two_iteration_trace_matches_verified_oracle(self, h2_ansatz):
         from qiskit.primitives import StatevectorEstimator
 
-        from qiskit_addon_hgle.optimizers.qfi import QFIParams, qfi_tr
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt
+        from vqa_hgle.optimizers.qfi import QFIParams, qfi_tr
+        from vqa_hgle.qfi import qfi_lincomb_qgt
 
         hamiltonian_ops = _h2_hamiltonian()
         estimator = StatevectorEstimator()
@@ -581,7 +581,7 @@ class TestH2EndToEnd:
         """The H2 ansatz's QFI is exactly I everywhere; the algorithm
         should reflect that no ellipsoid reshaping happens in this case.
         """
-        from qiskit_addon_hgle.qfi import qfi_lincomb_qgt
+        from vqa_hgle.qfi import qfi_lincomb_qgt
 
         for point in ([np.pi / 2, np.pi / 4], [0.5, -1.2]):
             f_mat = qfi_lincomb_qgt(h2_ansatz, np.array(point))
@@ -598,7 +598,7 @@ class TestQFIWithHGLE:
         from qiskit.primitives import StatevectorSampler
         from qiskit.quantum_info import SparsePauliOp
 
-        from qiskit_addon_hgle import HGLEConfig, HGLESampler
+        from vqa_hgle import HGLEConfig, HGLESampler
 
         cost_op = SparsePauliOp.from_list([("ZZI", 1.0), ("ZIZ", 1.0), ("IZZ", 1.0)])
         ansatz = QAOAAnsatz(cost_op, reps=1)
@@ -698,7 +698,7 @@ class TestQAOAAxisModelMismatch:
         """With check_axis_model=True, the same setup must raise
         AxisModelMismatchError instead of silently "converging".
         """
-        from qiskit_addon_hgle import AxisModelMismatchError
+        from vqa_hgle import AxisModelMismatchError
 
         ansatz, energy = qaoa_ansatz_and_energy
         n = ansatz.num_parameters
@@ -789,7 +789,7 @@ class TestHarmonicAwareQAOACompatibility:
         difference reference gradient closely, even though the fixed
         3-probe model gives exactly zero on every one of these axes.
         """
-        from qiskit_addon_hgle.optimizers.qfi.axis_model import fit_axis_model_adaptive
+        from vqa_hgle.optimizers.qfi.axis_model import fit_axis_model_adaptive
 
         ansatz, energy = qaoa_ansatz_and_energy
         n = ansatz.num_parameters
@@ -814,7 +814,7 @@ class TestHarmonicAwareQAOACompatibility:
         convergence at iteration 0, and not raise AxisModelMismatchError
         since the model is now fit correctly rather than merely checked).
         """
-        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import QFIParams, qfi_tr
+        from vqa_hgle.optimizers.qfi.qfi_tr import QFIParams, qfi_tr
 
         ansatz, energy = qaoa_ansatz_and_energy
         n = ansatz.num_parameters
@@ -919,7 +919,7 @@ class TestHarmonicAwareMaxWorkers:
         give bit-identical g/m_diag/n_probe_evals to the sequential loop
         (max_workers=None), since each axis's fit is independent and
         deterministic given the same bb_func/x."""
-        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
+        from vqa_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
 
         ansatz, energy = qaoa_ansatz_and_energy
         n = ansatz.num_parameters
@@ -953,7 +953,7 @@ class TestHarmonicAwareMaxWorkers:
         """The same equivalence at the qfi_tr() level: max_workers must
         not change the optimization trajectory at all, only how the work
         is scheduled."""
-        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import QFIParams, qfi_tr
+        from vqa_hgle.optimizers.qfi.qfi_tr import QFIParams, qfi_tr
 
         ansatz, energy = qaoa_ansatz_and_energy
         n = ansatz.num_parameters
@@ -982,8 +982,8 @@ class TestHarmonicAwareMaxWorkers:
         GP-surrogate axis-probe path (harmonic_aware=False) has real
         shared-state writes per axis and must still run sequentially
         even if max_workers is set, exactly as documented."""
-        from qiskit_addon_hgle.optimizers.qfi.gp_surrogate import GPSurrogate
-        from qiskit_addon_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
+        from vqa_hgle.optimizers.qfi.gp_surrogate import GPSurrogate
+        from vqa_hgle.optimizers.qfi.qfi_tr import _fit_gradient_and_diagonal_model
 
         n = 3
         x0 = np.zeros(n)
@@ -1014,7 +1014,7 @@ class TestQFIDoesNotBreakOtherOptimizers:
     """Regression tests: QFI additions should not affect other optimizers."""
 
     def test_dfo_still_importable_and_works(self):
-        from qiskit_addon_hgle import DFOConfig, DFOTrustRegion
+        from vqa_hgle import DFOConfig, DFOTrustRegion
 
         def quadratic(x):
             return float(np.sum(x**2))
@@ -1025,7 +1025,7 @@ class TestQFIDoesNotBreakOtherOptimizers:
         assert result.optimal_value < 1.0
 
     def test_hgle_trust_region_still_works(self):
-        from qiskit_addon_hgle import HGLETrustRegion
+        from vqa_hgle import HGLETrustRegion
 
         def quadratic(x):
             return float(np.sum(x**2))

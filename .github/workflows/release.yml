@@ -2,7 +2,7 @@ name: Release
 
 # Builds the package on every tag and, for version tags (vX.Y.Z), publishes to
 # PyPI using Trusted Publishing (OIDC). Configure the publisher at
-# https://pypi.org/manage/project/qiskit-addon-hgle/settings/publishing/ before
+# https://pypi.org/manage/project/vqa-hgle/settings/publishing/ before
 # the first release; no API token is stored in the repository.
 
 on:
@@ -37,7 +37,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     environment:
       name: pypi
-      url: https://pypi.org/p/qiskit-addon-hgle
+      url: https://pypi.org/p/vqa-hgle
     permissions:
       id-token: write  # required for Trusted Publishing
     steps:

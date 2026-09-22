@@ -7,9 +7,9 @@ iteration.
 
 | Optimizer | File | Model source | Best suited for |
 |-----------|------|---------------|------------------|
-| `HGLETrustRegion` | `qiskit_addon_hgle/trust_region.py` | 2n+1 finite-difference probes -> least-squares quadratic fit | General black-box objectives (any HGLE-wrapped sampler) |
-| `DFOTrustRegion` | `qiskit_addon_hgle/dfo_trust_region.py` | Vendored derivative-free quadratic interpolation (BSD-3-Clause, see [THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/qiskit-addon-hgle/blob/main/THIRD_PARTY_LICENSES.md)) | Black-box objectives where evaluations are expensive and probe reuse across iterations matters |
-| `QFITrustRegion` | `qiskit_addon_hgle/qfi_trust_region.py` | Per-axis exact sinusoid fit (`fit_axis_model`) plus the ansatz's Quantum Fisher Information metric | Ansatzes where each parameter enters through a single generator per axis (e.g. per-qubit `RY`/`RZ` layers) — **not** QAOA, whose shared cost/mixer angles violate the one-sinusoid-per-axis assumption |
+| `HGLETrustRegion` | `vqa_hgle/trust_region.py` | 2n+1 finite-difference probes -> least-squares quadratic fit | General black-box objectives (any HGLE-wrapped sampler) |
+| `DFOTrustRegion` | `vqa_hgle/dfo_trust_region.py` | Vendored derivative-free quadratic interpolation (BSD-3-Clause, see [THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)) | Black-box objectives where evaluations are expensive and probe reuse across iterations matters |
+| `QFITrustRegion` | `vqa_hgle/qfi_trust_region.py` | Per-axis exact sinusoid fit (`fit_axis_model`) plus the ansatz's Quantum Fisher Information metric | Ansatzes where each parameter enters through a single generator per axis (e.g. per-qubit `RY`/`RZ` layers) — **not** QAOA, whose shared cost/mixer angles violate the one-sinusoid-per-axis assumption |
 
 ## HGLETrustRegion
 
@@ -67,7 +67,7 @@ Unlike `QFITrustRegion`'s per-axis sinusoid fit, `HGLETrustRegion` re-evaluates 
 non-center probes from scratch every iteration via finite differences, with no reuse. When
 `gp_surrogate=True`, every real evaluation (center, probes, and the accepted/rejected
 candidate step) is recorded into a `GPSurrogate` (the same class
-`qiskit_addon_hgle/optimizers/qfi/gp_surrogate.py` defines for `QFITrustRegion`, reused
+`vqa_hgle/optimizers/qfi/gp_surrogate.py` defines for `QFITrustRegion`, reused
 as-is here with the identity matrix as its metric — since this optimizer has no QFI matrix,
 this makes `GPSurrogate`'s QFI-metric distance calculations degenerate to plain Euclidean
 distance). Before evaluating a probe, `HGLETrustRegion` queries the surrogate; the
@@ -85,7 +85,7 @@ were reused instead of computed.
 ### Usage
 
 ```python
-from qiskit_addon_hgle import HGLE, HGLETrustRegion, TrustRegionConfig
+from vqa_hgle import HGLE, HGLETrustRegion, TrustRegionConfig
 
 hgle = HGLE(sampler, ansatz, cost_op)
 tr = HGLETrustRegion(hgle, n_params=ansatz.num_parameters,
@@ -97,7 +97,7 @@ Or via `HGLE(..., optimizer="trust-region")`.
 
 ## DFOTrustRegion
 
-Wraps the vendored `qiskit_addon_hgle.optimizers.dfo` quadratic-interpolation
+Wraps the vendored `vqa_hgle.optimizers.dfo` quadratic-interpolation
 trust-region algorithm behind the same interface. Reuses previously
 evaluated probe points across iterations to build the quadratic model
 (via Frobenius-norm minimization when the sample set is underdetermined),
@@ -107,7 +107,7 @@ scaling — beyond `HIGH_DIM_THRESHOLD` (50 parameters), COBYLA or a
 gradient-based method is recommended instead.
 
 ```python
-from qiskit_addon_hgle import HGLE, DFOTrustRegion, DFOConfig
+from vqa_hgle import HGLE, DFOTrustRegion, DFOConfig
 
 hgle = HGLE(sampler, ansatz, cost_op)
 dfo = DFOTrustRegion(hgle, n_params=ansatz.num_parameters, config=DFOConfig())
@@ -131,12 +131,12 @@ diagonal quadratic model that's combined with the QFI metric to define
 an ellipsoidal trust region (`d^T F d <= Delta^2`) instead of a Euclidean
 ball, and the subproblem is solved as a secular equation over that metric.
 
-An optional GP-surrogate (`qiskit_addon_hgle/optimizers/qfi/gp_surrogate.py`)
+An optional GP-surrogate (`vqa_hgle/optimizers/qfi/gp_surrogate.py`)
 can filter trial-step evaluations using a cheap RBF-kernel model fit in
 the QFI-whitened frame, plus an exact-match cache for repeated axis probes.
 
 ```python
-from qiskit_addon_hgle import HGLE, QFIConfig
+from vqa_hgle import HGLE, QFIConfig
 
 hgle = HGLE(
     sampler, ansatz,
@@ -169,10 +169,10 @@ example on a native-gate ansatz.
 | Module | Import | Purpose |
 |--------|--------|---------|
 | `numpy` | `np` | Linear algebra |
-| `qiskit_addon_hgle.optimizers.dfo` | `DFOParams`, `dfo_tr` | DFOTrustRegion's model/solver |
-| `qiskit_addon_hgle.optimizers.qfi` | `QFIParams`, `qfi_tr`, `AxisModelMismatchError` | QFITrustRegion's model/solver |
-| `qiskit_addon_hgle.optimizers.qfi.gp_surrogate` | `GPSurrogate`, `warm_start_points` | HGLETrustRegion's optional probe-skip surrogate (reused with an identity metric) |
-| `qiskit_addon_hgle.qfi` | `qfi_lincomb_qgt`, `qfi_manual_overlap` | QFI matrix estimation backends |
+| `vqa_hgle.optimizers.dfo` | `DFOParams`, `dfo_tr` | DFOTrustRegion's model/solver |
+| `vqa_hgle.optimizers.qfi` | `QFIParams`, `qfi_tr`, `AxisModelMismatchError` | QFITrustRegion's model/solver |
+| `vqa_hgle.optimizers.qfi.gp_surrogate` | `GPSurrogate`, `warm_start_points` | HGLETrustRegion's optional probe-skip surrogate (reused with an identity metric) |
+| `vqa_hgle.qfi` | `qfi_lincomb_qgt`, `qfi_manual_overlap` | QFI matrix estimation backends |
 
 ## Navigation
 

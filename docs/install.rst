@@ -2,11 +2,11 @@
 Installation
 ============
 
-qiskit-addon-hgle is published on PyPI.
+vqa-hgle is published on PyPI.
 
 .. code-block:: bash
 
-   pip install qiskit-addon-hgle
+   pip install vqa-hgle
 
 Optional extras
 ================
@@ -31,13 +31,13 @@ Install one or more extras with, e.g.:
 
 .. code-block:: bash
 
-   pip install "qiskit-addon-hgle[aer]"
+   pip install "vqa-hgle[aer]"
 
 From source
 ============
 
 .. code-block:: bash
 
-   git clone https://github.com/qiskit-community/qiskit-addon-hgle.git
-   cd qiskit-addon-hgle
+   git clone https://github.com/qiskit-community/vqa-hgle.git
+   cd vqa-hgle
    pip install -e ".[dev]"

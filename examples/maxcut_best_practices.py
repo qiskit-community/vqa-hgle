@@ -38,13 +38,13 @@ except ImportError:
     HAS_AER = False
     print("Warning: qiskit-aer not installed. Install with: pip install qiskit-aer")
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLEConfig,
     HGLESampler,
     LeverageCompression,
 )
-from qiskit_addon_hgle.transpilation import HAS_QOPT_BEST_PRACTICES
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle.transpilation import HAS_QOPT_BEST_PRACTICES
+from vqa_hgle.utils import maxcut_operator
 
 
 def generate_random_regular_graph(n: int, degree: int, seed: int = 42) -> list[tuple[int, int, float]]:

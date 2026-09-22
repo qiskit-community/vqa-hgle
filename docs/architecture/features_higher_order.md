@@ -1,6 +1,6 @@
 # features_higher_order.py (Layer 1)
 
-**File:** `qiskit_addon_hgle/features_higher_order.py`
+**File:** `vqa_hgle/features_higher_order.py`
 
 Feature matrix construction for HGLE on Hamiltonians with k-local (k > 2)
 Z-only interactions, such as LABS's 4-body ZZZZ terms.

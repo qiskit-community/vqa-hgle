@@ -33,8 +33,8 @@ from qiskit.primitives import StatevectorSampler
 
 from _utils import create_qaoa_ansatz
 
-from qiskit_addon_hgle import HGLEConfig, HGLESampler
-from qiskit_addon_hgle.utils import maxcut_operator
+from vqa_hgle import HGLEConfig, HGLESampler
+from vqa_hgle.utils import maxcut_operator
 
 
 class StandardVQE:

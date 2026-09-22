@@ -6,13 +6,13 @@ from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
 from scipy.optimize import minimize
 
-from qiskit_addon_hgle import (
+from vqa_hgle import (
     HGLE,
     AdaptiveHGLE,
     HGLEConfig,
     HGLESampler,
 )
-from qiskit_addon_hgle.systems import MISSystem
+from vqa_hgle.systems import MISSystem
 
 
 def brute_force_mis(edges: list[tuple[int, int]], n_qubits: int) -> tuple[int, str]:

@@ -1,6 +1,6 @@
 # diagnostics.py (Layer 1)
 
-**File:** `qiskit_addon_hgle/diagnostics.py`
+**File:** `vqa_hgle/diagnostics.py`
 
 HES (HGLE Effectiveness Score) diagnostic functions for predicting HGLE performance.
 
@@ -211,7 +211,7 @@ class HESDiagnostics:
 ## Usage Example
 
 ```python
-from qiskit_addon_hgle import compute_hes
+from vqa_hgle import compute_hes
 
 diag = compute_hes(A, energies, counts, coefficients, tau=1.0)
 

@@ -1,5 +1,5 @@
 =================
-qiskit-addon-hgle
+vqa-hgle
 =================
 
 Overview
@@ -44,4 +44,4 @@ trust-region optimizers, including a Quantum-Fisher-Information-shaped trust reg
 
    apidocs/index
    Release notes <release-notes>
-   GitHub <https://github.com/qiskit-community/qiskit-addon-hgle>
+   GitHub <https://github.com/qiskit-community/vqa-hgle>
