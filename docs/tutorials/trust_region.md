@@ -102,7 +102,7 @@ print(f"Converged: {result.converged}")
 
 `DFOTrustRegion` wraps a vendored derivative-free quadratic-interpolation
 trust-region algorithm (BSD-3-Clause; see
-[THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)), based on
+[THIRD_PARTY_LICENSES.md](https://github.com/abhi201191/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)), based on
 Conn, Scheinberg, and Vicente's *Introduction to Derivative-Free
 Optimization* (SIAM, 2009):
 

@@ -44,4 +44,4 @@ trust-region optimizers, including a Quantum-Fisher-Information-shaped trust reg
 
    apidocs/index
    Release notes <release-notes>
-   GitHub <https://github.com/qiskit-community/vqa-hgle>
+   GitHub <https://github.com/abhi201191/vqa-hgle>

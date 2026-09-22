@@ -41,5 +41,5 @@ print(f"Energy: {result.eigenvalue:.4f}")
 
 - [Architecture Documentation](../architecture/README.md) - Detailed module-by-module code documentation
 - [Development workflow](../guides/development_workflow.md) - Task-oriented contributor guide
-- [examples/](https://github.com/qiskit-community/vqa-hgle/tree/main/examples) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
-- [README.md](https://github.com/qiskit-community/vqa-hgle/blob/main/README.md) - Project overview, installation, and quick start
+- [examples/](https://github.com/abhi201191/vqa-hgle/tree/main/examples) - Runnable example scripts (MaxCut, MIS, LABS, QFITrustRegion, and more)
+- [README.md](https://github.com/abhi201191/vqa-hgle/blob/main/README.md) - Project overview, installation, and quick start

@@ -9,7 +9,7 @@ entire `0.2.x` release series is currently supported.
 ## Reporting a Vulnerability
 
 Please report security issues or vulnerabilities privately through GitHub's
-[security advisories](https://github.com/qiskit-community/vqa-hgle/security/advisories)
+[security advisories](https://github.com/abhi201191/vqa-hgle/security/advisories)
 feature, rather than by opening a public issue.
 
 See GitHub's documentation on

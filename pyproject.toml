@@ -58,9 +58,9 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/qiskit-community/vqa-hgle"
-Documentation = "https://qiskit-community.github.io/vqa-hgle/"
-Repository = "https://github.com/qiskit-community/vqa-hgle"
+Homepage = "https://github.com/abhi201191/vqa-hgle"
+Documentation = "https://abhi201191.github.io/vqa-hgle/"
+Repository = "https://github.com/abhi201191/vqa-hgle"
 
 [tool.hatch.metadata]
 allow-direct-references = true

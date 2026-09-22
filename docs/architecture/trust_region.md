@@ -8,7 +8,7 @@ iteration.
 | Optimizer | File | Model source | Best suited for |
 |-----------|------|---------------|------------------|
 | `HGLETrustRegion` | `vqa_hgle/trust_region.py` | 2n+1 finite-difference probes -> least-squares quadratic fit | General black-box objectives (any HGLE-wrapped sampler) |
-| `DFOTrustRegion` | `vqa_hgle/dfo_trust_region.py` | Vendored derivative-free quadratic interpolation (BSD-3-Clause, see [THIRD_PARTY_LICENSES.md](https://github.com/qiskit-community/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)) | Black-box objectives where evaluations are expensive and probe reuse across iterations matters |
+| `DFOTrustRegion` | `vqa_hgle/dfo_trust_region.py` | Vendored derivative-free quadratic interpolation (BSD-3-Clause, see [THIRD_PARTY_LICENSES.md](https://github.com/abhi201191/vqa-hgle/blob/main/THIRD_PARTY_LICENSES.md)) | Black-box objectives where evaluations are expensive and probe reuse across iterations matters |
 | `QFITrustRegion` | `vqa_hgle/qfi_trust_region.py` | Per-axis exact sinusoid fit (`fit_axis_model`) plus the ansatz's Quantum Fisher Information metric | Ansatzes where each parameter enters through a single generator per axis (e.g. per-qubit `RY`/`RZ` layers) — **not** QAOA, whose shared cost/mixer angles violate the one-sinusoid-per-axis assumption |
 
 ## HGLETrustRegion
