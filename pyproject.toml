@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "vqa-hgle"
 version = "0.1.0"
-description = "Hamiltonian-Guided Leverage Embedding for QAOA parameter optimization"
+description = "Hamiltonian-Guided Leverage Embedding (HGLE): Robust Subspace Compression for VQA (QAOA/VQE) Parameter Estimation"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

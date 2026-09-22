@@ -1,6 +1,6 @@
 # Getting Started with HGLE
 
-This tutorial introduces Hamiltonian-Guided Leverage Embedding (HGLE) for QAOA parameter optimization.
+This tutorial introduces Hamiltonian-Guided Leverage Embedding (HGLE) for VQA (QAOA/VQE) parameter estimation.
 
 ## What is HGLE?
 

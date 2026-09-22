@@ -8,12 +8,12 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-"""HGLE: Hamiltonian-Guided Leverage Embedding for QAOA.
+"""HGLE: Hamiltonian-Guided Leverage Embedding for VQA (QAOA/VQE).
 
-This package provides tools for QAOA parameter optimization using
-Hamiltonian-Guided Leverage Embedding (HGLE), a compression technique
-that uses leverage-score sampling to enable efficient energy landscape
-approximation.
+This package provides tools for VQA (QAOA/VQE) parameter estimation using
+Hamiltonian-Guided Leverage Embedding (HGLE), a robust subspace compression
+technique that uses leverage-score sampling to enable efficient energy
+landscape approximation.
 
 Architecture:
     Layer 1 (Pure Functions): Core compression primitives

@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![Code style: Google docstrings](https://img.shields.io/badge/docstrings-Google%20style-informational.svg)](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
 
-**Hamiltonian-Guided Leverage Embedding (HGLE)** for QAOA parameter optimization.
+**Hamiltonian-Guided Leverage Embedding (HGLE)**: Robust Subspace Compression for VQA (QAOA/VQE) Parameter Estimation.
 
 HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA and other variational algorithms. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface, plus a family of trust-region optimizers.
 
@@ -456,7 +456,7 @@ If you use this package, please cite:
 
 ```bibtex
 @article{hgle2026,
-title={Hamiltonian-Guided Leverage Embedding: Robust Subspace Compression for Efficient QAOA Parameter Estimation}, 
+title={Hamiltonian-Guided Leverage Embedding: Robust Subspace Compression for Efficient VQA (QAOA/VQE) Parameter Estimation}, 
 author={Sumanta Mukherjee and Kalyan Dasgupta and Surya Shravan Kumar Sajja and Kameshwaran Sampath and Abhishek Singh and Dhriti Verma and Dzung Phan and Jayant Kalagnanam},
 year={2026},
 eprint={2606.07814},
