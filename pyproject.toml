@@ -50,7 +50,7 @@ lint = [
     "mypy>=1.10",
 ]
 docs = [
-    "qiskit-sphinx-theme~=2.0.0",
+    "qiskit-sphinx-theme>=2.0,<2.2",
     "sphinx>=7.0",
     "reno>=4.0",
     "myst-parser>=2.0",
