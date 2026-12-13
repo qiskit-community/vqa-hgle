@@ -204,4 +204,4 @@ print(f"Bottleneck: {diag.bottleneck}")
 ## Next Steps
 
 - [Trust-Region Optimization](trust_region.md) - Using HGLE with trust-region optimizers (HGLETrustRegion, DFOTrustRegion, QFITrustRegion)
-- [examples/](https://github.com/IBM/vqa-hgle/tree/main/examples) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion
+- [examples/](https://github.com/qiskit-community/vqa-hgle/tree/main/examples) - Runnable scripts for MaxCut, MIS, LABS, and QFITrustRegion

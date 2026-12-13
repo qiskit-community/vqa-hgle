@@ -28,7 +28,7 @@ pip install vqa-hgle
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Clone and install
-git clone https://github.com/IBM/vqa-hgle.git
+git clone https://github.com/qiskit-community/vqa-hgle.git
 cd vqa-hgle
 
 # Install with uv (creates venv automatically)
@@ -47,7 +47,7 @@ uv run pytest tests/
 ### From Source with pip
 
 ```bash
-git clone https://github.com/IBM/vqa-hgle.git
+git clone https://github.com/qiskit-community/vqa-hgle.git
 cd vqa-hgle
 
 pip install -e .
@@ -447,7 +447,7 @@ class MyStrategy:
 
 ## Documentation
 
-- [Full documentation](https://ibm.github.io/vqa-hgle/) (build locally with `tox -e docs`)
+- [Full documentation](https://qiskit-community.github.io/vqa-hgle/) (build locally with `tox -e docs`)
 - [Architecture overview](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
 - [Guides](docs/guides/)
