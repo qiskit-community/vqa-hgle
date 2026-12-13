@@ -475,7 +475,7 @@ class TestMaxCutWithVQEAnsatz:
 
         cost_op = maxcut_operator(edges, n_qubits=n_qubits)
         ansatz = efficient_su2(n_qubits, reps=2)
-        sampler = StatevectorSampler()
+        sampler = StatevectorSampler(seed=42)
 
         # Use multiple random starts to handle optimization landscape variability
         best_cut = 0

@@ -364,7 +364,10 @@ class TestLargeGraphs:
         sampler = get_fast_sampler()
         decomposed_ansatz = decompose_qaoa_circuit(ansatz)
 
-        hgle = HGLE(sampler, decomposed_ansatz, optimizer="adaptive")
+        # Fixed initial point: HGLE otherwise draws x0 from an unseeded RNG, and a
+        # few starting points land in poor local minima, making the test flaky.
+        x0 = np.random.default_rng(1).uniform(-np.pi, np.pi, decomposed_ansatz.num_parameters)
+        hgle = HGLE(sampler, decomposed_ansatz, optimizer="adaptive", initial_point=x0)
         result = hgle.compute_minimum_eigenvalue(cost_op)
 
         print(f"HGLE eigenvalue: {result.eigenvalue:.4f}")

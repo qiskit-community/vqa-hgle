@@ -26,11 +26,16 @@ except ImportError:
     HAS_AER = False
 
 
-def get_fast_sampler():
-    """Get the fastest available sampler."""
+# Fixed seed for shot sampling so that tests asserting on optimization
+# quality are deterministic rather than flaky across CI runs.
+SAMPLER_SEED = 42
+
+
+def get_fast_sampler(seed=SAMPLER_SEED):
+    """Get the fastest available sampler, seeded for reproducibility."""
     if HAS_AER:
-        return AerSampler()
-    return StatevectorSampler()
+        return AerSampler(seed=seed)
+    return StatevectorSampler(seed=seed)
 
 
 def decompose_qaoa_circuit(circuit):
@@ -86,7 +91,7 @@ def statevector_sampler():
     """Create a StatevectorSampler (legacy, slow for QAOA)."""
     from qiskit.primitives import StatevectorSampler
 
-    return StatevectorSampler()
+    return StatevectorSampler(seed=SAMPLER_SEED)
 
 
 @pytest.fixture
