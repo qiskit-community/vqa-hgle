@@ -360,7 +360,7 @@ print(f"Mean HES: {np.mean(hgle.hes_history):.3f}")
 
 ## Requirements
 
-- `qiskit >= 1.2`
+- `qiskit >= 2.0`
 - `vqa-hgle`
 - `numpy`, `scipy`
 - Optional: `qiskit-aer` for faster simulation on larger systems

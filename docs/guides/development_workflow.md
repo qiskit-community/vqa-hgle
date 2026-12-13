@@ -29,7 +29,7 @@ brew install uv
 
 ```bash
 # Clone the repository
-git clone https://github.com/abhi201191/vqa-hgle.git
+git clone https://github.com/IBM/vqa-hgle.git
 cd vqa-hgle
 
 # Install dependencies (creates .venv automatically)
@@ -147,7 +147,7 @@ Use this workflow if you don't have write access or prefer isolated development.
 
 #### 1. Fork on GitHub
 
-Click "Fork" on [https://github.com/abhi201191/vqa-hgle](https://github.com/abhi201191/vqa-hgle)
+Click "Fork" on [https://github.com/IBM/vqa-hgle](https://github.com/IBM/vqa-hgle)
 
 #### 2. Clone your fork
 
@@ -159,14 +159,14 @@ cd vqa-hgle
 #### 3. Add upstream remote
 
 ```bash
-git remote add upstream https://github.com/abhi201191/vqa-hgle.git
+git remote add upstream https://github.com/IBM/vqa-hgle.git
 
 # Verify remotes
 git remote -v
 # origin    https://github.com/YOUR_USERNAME/vqa-hgle.git (fetch)
 # origin    https://github.com/YOUR_USERNAME/vqa-hgle.git (push)
-# upstream  https://github.com/abhi201191/vqa-hgle.git (fetch)
-# upstream  https://github.com/abhi201191/vqa-hgle.git (push)
+# upstream  https://github.com/IBM/vqa-hgle.git (fetch)
+# upstream  https://github.com/IBM/vqa-hgle.git (push)
 ```
 
 #### 4. Install dependencies
@@ -215,7 +215,7 @@ git push origin feature/my-feature
 
 1. Go to your fork on GitHub
 2. Click "Compare & pull request"
-3. Set base repository to `abhi201191/vqa-hgle`
+3. Set base repository to `IBM/vqa-hgle`
 4. Set base branch to `main`
 5. Fill in PR title and description
 6. Click "Create pull request"

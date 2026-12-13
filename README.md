@@ -1,12 +1,15 @@
 # vqa-hgle
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.txt)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![Code style: Google docstrings](https://img.shields.io/badge/docstrings-Google%20style-informational.svg)](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
 
 **Hamiltonian-Guided Leverage Embedding (HGLE)**: Robust Subspace Compression for VQA (QAOA/VQE) Parameter Estimation.
 
-HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA and other variational algorithms. This Qiskit addon provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface, plus a family of trust-region optimizers.
+> [!NOTE]
+> This repository is under active development and the code here should not be considered stable. This is not an officially supported IBM Quantum software.
+
+HGLE is a compression technique that uses leverage-score sampling to enable efficient energy landscape approximation in QAOA and other variational algorithms. This Qiskit-based package provides a layered architecture from pure functions to a complete `MinimumEigensolver`-like interface, plus a family of trust-region optimizers.
 
 ## Installation
 
@@ -25,7 +28,7 @@ pip install vqa-hgle
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Clone and install
-git clone https://github.com/abhi201191/vqa-hgle.git
+git clone https://github.com/IBM/vqa-hgle.git
 cd vqa-hgle
 
 # Install with uv (creates venv automatically)
@@ -44,7 +47,7 @@ uv run pytest tests/
 ### From Source with pip
 
 ```bash
-git clone https://github.com/abhi201191/vqa-hgle.git
+git clone https://github.com/IBM/vqa-hgle.git
 cd vqa-hgle
 
 pip install -e .
@@ -444,7 +447,7 @@ class MyStrategy:
 
 ## Documentation
 
-- [Full documentation](https://abhi201191.github.io/vqa-hgle/) (build locally with `tox -e docs`)
+- [Full documentation](https://ibm.github.io/vqa-hgle/) (build locally with `tox -e docs`)
 - [Architecture overview](docs/architecture/README.md)
 - [Tutorials](docs/tutorials/)
 - [Guides](docs/guides/)

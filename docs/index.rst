@@ -7,7 +7,7 @@ Overview
 
 **Hamiltonian-Guided Leverage Embedding (HGLE)** is a compression technique that uses
 leverage-score sampling to enable efficient energy landscape approximation in QAOA and
-other variational quantum algorithms. This Qiskit addon provides a layered architecture
+other variational quantum algorithms. This Qiskit-based package provides a layered architecture
 from pure functions to a complete ``MinimumEigensolver``-like interface, plus a family of
 trust-region optimizers, including a Quantum-Fisher-Information-shaped trust region.
 
@@ -44,4 +44,4 @@ trust-region optimizers, including a Quantum-Fisher-Information-shaped trust reg
 
    apidocs/index
    Release notes <release-notes>
-   GitHub <https://github.com/abhi201191/vqa-hgle>
+   GitHub <https://github.com/IBM/vqa-hgle>

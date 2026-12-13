@@ -38,6 +38,6 @@ From source
 
 .. code-block:: bash
 
-   git clone https://github.com/abhi201191/vqa-hgle.git
+   git clone https://github.com/IBM/vqa-hgle.git
    cd vqa-hgle
    pip install -e ".[dev]"

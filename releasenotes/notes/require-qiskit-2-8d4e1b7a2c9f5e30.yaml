@@ -1,0 +1,8 @@
+---
+upgrade:
+  - |
+    The minimum supported version of Qiskit is now 2.0.0, since Qiskit 1.x is
+    no longer supported. The minimum versions of related dependencies were
+    raised to match: ``qiskit-algorithms>=0.4.0``, ``qiskit-aer>=0.17.0``
+    (``aer`` and ``test`` extras) and ``qiskit-ibm-runtime>=0.37.0``
+    (``runtime`` extra).

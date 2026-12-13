@@ -1,6 +1,6 @@
 # Developer guide
 
-Development of the `vqa-hgle` package takes place [on GitHub](https://github.com/abhi201191/vqa-hgle).
+Development of the `vqa-hgle` package takes place [on GitHub](https://github.com/IBM/vqa-hgle).
 The [Contributing to Qiskit](https://github.com/Qiskit/qiskit/blob/main/CONTRIBUTING.md) guide may serve as a
 useful starting point, as this package builds on [Qiskit].
 
