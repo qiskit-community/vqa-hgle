@@ -3,7 +3,7 @@
 # to verify the floor of each range still works. Keep in sync with pyproject.toml.
 qiskit==2.0.0
 qiskit-algorithms==0.4.0
-numpy==1.26.0
+numpy==2.2.6
 scipy==1.13.0
 pandas==2.3.3
 qiskit-aer==0.17.0
