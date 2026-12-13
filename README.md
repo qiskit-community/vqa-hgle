@@ -1,6 +1,6 @@
 # vqa-hgle
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.txt)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![Code style: Google docstrings](https://img.shields.io/badge/docstrings-Google%20style-informational.svg)](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
 

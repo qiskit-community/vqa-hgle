@@ -1,7 +1,7 @@
 # Third-Party Licenses
 
 This project is licensed under the Apache License, Version 2.0 (see
-[`LICENSE.txt`](LICENSE.txt)). It also vendors a small amount of third-party
+[`LICENSE`](LICENSE)). It also vendors a small amount of third-party
 source code under different license terms, noted below.
 
 ## DFO trust-region optimizer (BSD-3-Clause)
